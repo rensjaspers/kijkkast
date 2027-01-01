@@ -15,25 +15,24 @@ import java.util.UUID
 
 class LibraryGateway(private val connection: JellyfinConnection) {
     private val downloads = DownloadedImageDetector()
+    private val answers = AnswerGuard()
 
-    suspend fun loadItems(): List<MediaItem> {
-        val items = mutableListOf<MediaItem>()
-        do {
-            val page = loadPage(items.size)
-            items += page
-        } while (page.size == PAGE_SIZE)
-        return items
-    }
+    suspend fun loadItems(): List<MediaItem> = answers.read { ItemPager(PAGE_SIZE, ::loadPage).loadAll() }
 
-    suspend fun loadWatchState(itemId: String): WatchState {
+    suspend fun loadWatchState(itemId: String): WatchState = answers.read {
         val page by connection.api.libraryApi.getItems(GetItemsRequest(userId = connection.userId, ids = listOf(UUID.fromString(itemId))))
-        return mapWatchState(page.items.firstOrNull()?.userData)
+        mapWatchState(page.items.firstOrNull()?.userData)
     }
 
     fun findImage(item: MediaItem, widthPx: Int): Any? = when {
         item.imageTag != null -> buildImageUrl(item, item.imageTag, widthPx)
         item.isFolder -> null
         else -> VideoFrame(item.id, item.runtimeMs)
+    }
+
+    fun findStoredImage(item: MediaItem, widthPx: Int): Any? = when (val image = findImage(item, widthPx)) {
+        is VideoFrame -> image.copy(isCachedOnly = true)
+        else -> image
     }
 
     private fun buildImageUrl(item: MediaItem, tag: String, widthPx: Int): String? {

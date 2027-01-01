@@ -17,12 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -36,9 +35,9 @@ private val tileShape = RoundedCornerShape(10.dp)
 
 @Composable
 fun MediaTile(title: String, artwork: MediaItem?, isFolder: Boolean, isFocused: Boolean, width: Dp, overlay: @Composable BoxScope.() -> Unit) {
-    val scale by animateFloatAsState(MediaTileLook.findScale(isFocused), label = "tile")
+    val scale = animateFloatAsState(MediaTileLook.findScale(isFocused), label = "tile")
     Column(Modifier.width(width)) {
-        Box(Modifier.scale(scale).fillMaxWidth().aspectRatio(16f / 9f).clip(tileShape).border(3.dp, FocusColors.findFillColor(isFocused), tileShape)) {
+        Box(Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.fillMaxWidth().aspectRatio(16f / 9f).clip(tileShape).border(3.dp, FocusColors.findFillColor(isFocused), tileShape)) {
             Artwork(artwork, isFolder, TILE_WIDTH_PX, Modifier.fillMaxSize().padding(MediaTileLook.findInset(isFocused)).clip(tileShape))
             Box(Modifier.fillMaxSize().padding(MediaTileLook.findInset(isFocused)).clip(tileShape), content = overlay)
         }

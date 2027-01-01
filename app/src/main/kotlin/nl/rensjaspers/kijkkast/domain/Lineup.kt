@@ -6,7 +6,9 @@ import kotlinx.serialization.Serializable
 data class Lineup(
     val groups: List<String>,
     val channels: List<Channel>,
-)
+) {
+    fun repair(): Lineup = copy(channels = channels.filter { it.id.isNotBlank() }.distinctBy { it.id })
+}
 
 @Serializable
 data class Channel(

@@ -7,6 +7,7 @@ class StoredPreference<T : Any>(
     private val key: String,
     private val serializer: KSerializer<T>,
     private val createDefault: () -> T,
+    private val repair: (T) -> T,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private var unreadable: String? = null
@@ -52,10 +53,18 @@ class StoredPreference<T : Any>(
             return createDefault()
         }
         try {
-            return json.decodeFromString(serializer, stored)
+            return repairStored(json.decodeFromString(serializer, stored), stored)
         } catch (_: IllegalArgumentException) {
             unreadable = stored
             return createDefault()
         }
+    }
+
+    private fun repairStored(decoded: T, stored: String): T {
+        val repaired = repair(decoded)
+        if (repaired != decoded) {
+            unreadable = stored
+        }
+        return repaired
     }
 }

@@ -7,7 +7,8 @@ class ItemSorter(private val library: Library) {
         if (order == SortOrder.IN_ORDER) {
             return items
         }
-        return items.sortedWith(compareBy<MediaItem> { !it.isFolder }.then(createComparator(order)))
+        val keys = items.associate { it.id to measure(it, order) }
+        return items.sortedWith(compareBy({ !it.isFolder }, { keys[it.id] }))
     }
 
     fun listVideosUnder(folder: MediaItem, order: SortOrder): List<MediaItem> {
@@ -23,11 +24,11 @@ class ItemSorter(private val library: Library) {
         return sort(library.listChildren(video.parentId), order).filterNot { it.isFolder }
     }
 
-    private fun createComparator(order: SortOrder): Comparator<MediaItem> = when (order) {
-        SortOrder.IN_ORDER -> compareBy { it.sortName }
-        SortOrder.NEWEST -> compareByDescending(::findAddedAt)
-        SortOrder.SHORTEST -> compareBy(::measureRuntime)
-        SortOrder.LONGEST -> compareByDescending(::measureRuntime)
+    private fun measure(item: MediaItem, order: SortOrder): Long = when (order) {
+        SortOrder.IN_ORDER -> 0
+        SortOrder.NEWEST -> -findAddedAt(item)
+        SortOrder.SHORTEST -> measureRuntime(item)
+        SortOrder.LONGEST -> -measureRuntime(item)
     }
 
     private fun findAddedAt(item: MediaItem): Long = library.listVideosUnder(item).maxOfOrNull { it.addedAt } ?: 0

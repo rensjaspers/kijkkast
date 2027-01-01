@@ -4,32 +4,38 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-data class VideoFrame(val videoId: String, val durationMs: Long)
+data class VideoFrame(val videoId: String, val durationMs: Long, val isCachedOnly: Boolean = false)
 
-class VideoFrameReader(private val directory: File, private val connection: JellyfinConnection) {
+class VideoFrameReader(private val files: FrameFiles, private val connection: JellyfinConnection) {
     private val decoding = Mutex()
     private val failures = mutableMapOf<String, Long>()
 
     suspend fun read(frame: VideoFrame): File = withContext(Dispatchers.IO) {
-        val file = File(directory, "${frame.videoId}.jpg")
-        decoding.withLock {
-            if (!file.exists()) {
-                store(extract(frame), file)
-            }
+        files.find(frame.videoId) ?: readFromVideo(frame)
+    }
+
+    private suspend fun readFromVideo(frame: VideoFrame): File {
+        if (frame.isCachedOnly) {
+            throw IOException("No frame stored yet")
         }
-        file
+        return decoding.withLock {
+            currentCoroutineContext().ensureActive()
+            files.find(frame.videoId) ?: store(frame.videoId, extract(frame))
+        }
     }
 
     suspend fun clear() = withContext(Dispatchers.IO) {
         decoding.withLock {
             failures.clear()
-            directory.deleteRecursively()
+            files.clear()
         }
     }
 
@@ -60,11 +66,12 @@ class VideoFrameReader(private val directory: File, private val connection: Jell
         }
     }
 
-    private fun store(bitmap: Bitmap, file: File) {
-        directory.mkdirs()
-        val partial = File(directory, "partial")
-        partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
-        partial.renameTo(file)
+    private fun store(videoId: String, bitmap: Bitmap): File {
+        try {
+            return files.store(videoId) { bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun buildUrl(frame: VideoFrame): String = "${connection.api.baseUrl}/Videos/${frame.videoId}/stream?static=true"

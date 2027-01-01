@@ -22,6 +22,6 @@ class ServerUrlParserTest {
 
     @Test
     fun `refuses an address that cannot work`() {
-        listOf("", "http://", "my server", "server:99999", "ftp://server", "http://name:secret@server").forEach { assertNull(it, parser.parse(it)) }
+        listOf("", "http://", "my server", "server:99999", "server:0", "ftp://server", "http://name:secret@server").forEach { assertNull(it, parser.parse(it)) }
     }
 }

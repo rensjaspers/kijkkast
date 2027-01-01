@@ -48,14 +48,14 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     private val mutableState = MutableStateFlow(ShellState())
     private val mutableEvents = MutableSharedFlow<ShellEvent>(extraBufferCapacity = 1)
     private val playback = PlaybackFactory(container, viewModelScope, this)
-    private val loader = LibraryLoader(container.library, container.channels, container.lineups, viewModelScope, mutableState, ::showLoadedContent)
+    private val loader = LibraryLoader(container.library, container.channels, container.lineups, container.overviews, viewModelScope, mutableState, ::showLoadedContent)
     private val pinGate = PinGate(container.settings, mutableState)
     private val exitGuard = ExitGuard(viewModelScope, mutableState) { mutableEvents.tryEmit(ShellEvent.CLOSE_APP) }
     private val actions = ItemActions(container.library, container.queues, this)
     private var tabBeforeFolders = Tab.START
     val state: StateFlow<ShellState> = mutableState.asStateFlow()
     val events: SharedFlow<ShellEvent> = mutableEvents.asSharedFlow()
-    val start = StartPresenter(viewModelScope, container.library, container.channels, actions, this)
+    val start = StartPresenter(viewModelScope, container.overviews, actions, this)
     val browse = BrowsePresenter(viewModelScope, container.library, container.settings, actions, this)
     val search = SearchPresenter(viewModelScope, container.library, actions, this, isVoiceAvailable) { mutableEvents.tryEmit(ShellEvent.START_VOICE_INPUT) }
     val settings = SettingsPresenter(viewModelScope, container.settings, this, this)
@@ -85,9 +85,13 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
         }
     }
 
-    fun handleForeground() = loader.refreshIfOld()
+    fun handleForeground() {
+        state.value.login?.resume()
+        loader.refreshIfOld()
+    }
 
     fun handleBackground() {
+        state.value.login?.pause()
         if (state.value.player != null || state.value.tv != null) {
             closePlayback()
         }
@@ -140,7 +144,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
 
     override fun openChannelSettings() {
         closePlayback()
-        val editor = ChannelEditorPresenter(viewModelScope, container.library, container.channels, container.lineups, ::closeChannelEditor)
+        val editor = ChannelEditorPresenter(viewModelScope, container.overviews, container.lineups, ::closeChannelEditor)
         mutableState.update { it.copy(tab = Tab.SETTINGS, focusedTab = null, channelEditor = editor) }
     }
 

@@ -5,17 +5,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import nl.rensjaspers.kijkkast.data.ChannelRepository
-import nl.rensjaspers.kijkkast.data.LibraryRepository
+import nl.rensjaspers.kijkkast.data.ChannelOverviewRepository
 import nl.rensjaspers.kijkkast.data.LineupService
 import nl.rensjaspers.kijkkast.domain.Channel
-import nl.rensjaspers.kijkkast.domain.Library
+import nl.rensjaspers.kijkkast.domain.ChannelOverview
 import nl.rensjaspers.kijkkast.domain.Lineup
 import nl.rensjaspers.kijkkast.domain.LineupEditor
 import nl.rensjaspers.kijkkast.domain.ProgrammeGuide
@@ -30,8 +26,7 @@ import java.util.UUID
 
 class ChannelEditorPresenter(
     scope: CoroutineScope,
-    library: LibraryRepository,
-    repository: ChannelRepository,
+    overviews: ChannelOverviewRepository,
     private val lineups: LineupService,
     private val closeEditor: () -> Unit,
 ) : RemoteScreen {
@@ -45,9 +40,8 @@ class ChannelEditorPresenter(
     val state: StateFlow<ChannelEditorState> = mutableState.asStateFlow()
 
     init {
-        val shownLineups = repository.data.filterNotNull().map { it.lineup }.distinctUntilChanged()
         updates = scope.launch {
-            launch { combine(library.library.filterNotNull(), shownLineups, ::Pair).collect { (items, lineup) -> rebuild(items, lineup) } }
+            launch { overviews.overview.filterNotNull().collect(::rebuild) }
             launch { lineups.hasSaveFailed.collect { hasFailed -> mutableState.update { it.copy(hasSaveFailed = hasFailed) } } }
         }
     }
@@ -89,10 +83,10 @@ class ChannelEditorPresenter(
         mutableState.update { it.copy(nameEntry = NameEntry(channel?.id, pad)) }
     }
 
-    private fun rebuild(library: Library, lineup: Lineup) {
-        val changedGuide = ProgrammeGuide(library, lineup.groups)
-        guide = changedGuide
-        val numbers = changedGuide.listOnAir(lineup).associate { it.channel.id to it.number }
+    private fun rebuild(overview: ChannelOverview) {
+        val lineup = overview.lineup
+        guide = overview.guide
+        val numbers = overview.listOnAir(lineup).associate { it.channel.id to it.number }
         mutableState.update {
             it.copy(isLoaded = true, channels = lineup.channels, numbers = numbers, channelIndex = it.channelIndex.coerceIn(0, lineup.channels.size + 1))
         }

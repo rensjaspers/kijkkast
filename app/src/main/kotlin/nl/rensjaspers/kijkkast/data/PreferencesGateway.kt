@@ -4,6 +4,8 @@ import org.jellyfin.sdk.api.client.extensions.displayPreferenceApi
 import org.jellyfin.sdk.model.api.DisplayPreferencesDto
 
 class PreferencesGateway(private val connection: JellyfinConnection) : PreferencesStorage {
+    private val answers = AnswerGuard()
+
     override suspend fun load(): Map<String, String?> = loadPreferences().customPrefs
 
     override suspend fun save(values: Map<String, String>) {
@@ -12,9 +14,9 @@ class PreferencesGateway(private val connection: JellyfinConnection) : Preferenc
         connection.api.displayPreferenceApi.updateDisplayPreferences(PREFERENCES_ID, connection.userId, CLIENT, changed)
     }
 
-    private suspend fun loadPreferences(): DisplayPreferencesDto {
+    private suspend fun loadPreferences(): DisplayPreferencesDto = answers.read {
         val preferences by connection.api.displayPreferenceApi.getDisplayPreferences(PREFERENCES_ID, connection.userId, CLIENT)
-        return preferences
+        preferences
     }
 
     private companion object {

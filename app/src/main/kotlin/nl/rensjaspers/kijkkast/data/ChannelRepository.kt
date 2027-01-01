@@ -17,8 +17,8 @@ interface PreferencesStorage {
 }
 
 class ChannelRepository(private val storage: PreferencesStorage, private val readDefaultLineup: () -> String) {
-    private val lineup = StoredPreference("lineup", Lineup.serializer(), ::createDefaultLineup)
-    private val schedule = StoredPreference("schedule", TvSchedule.serializer(), ::TvSchedule)
+    private val lineup = StoredPreference("lineup", Lineup.serializer(), ::createDefaultLineup, Lineup::repair)
+    private val schedule = StoredPreference("schedule", TvSchedule.serializer(), ::TvSchedule, TvSchedule::repair)
     private val requests = Mutex()
     private val mutableData = MutableStateFlow<ChannelData?>(null)
     val data: StateFlow<ChannelData?> = mutableData.asStateFlow()

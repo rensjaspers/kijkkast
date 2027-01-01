@@ -9,7 +9,19 @@ data class TvSchedule(
     val airings: Map<String, Airing> = emptyMap(),
     val history: Map<String, List<String>> = emptyMap(),
     val lastChannelId: String? = null,
-)
+) {
+    fun adopt(planned: TvSchedule, base: TvSchedule, channelId: String): TvSchedule = copy(
+        cursors = cursors + planned.cursors.filter { (path, cursor) -> base.cursors[path] != cursor },
+        airings = airings - channelId + planned.airings.filterKeys { it == channelId },
+        history = history + planned.history.filterKeys { it == channelId },
+        lastChannelId = channelId,
+    )
+
+    fun repair(): TvSchedule = copy(
+        cursors = cursors.mapValues { (_, cursor) -> cursor.copy(index = cursor.index.coerceAtLeast(0)) },
+        airings = airings.mapValues { (_, airing) -> airing.copy(positionMs = airing.positionMs.coerceAtLeast(0)) },
+    )
+}
 
 @Serializable
 data class EpisodeCursor(val videoId: String, val index: Int, val airingNumber: Int = 0)

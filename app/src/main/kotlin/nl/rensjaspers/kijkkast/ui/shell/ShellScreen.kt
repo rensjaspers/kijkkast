@@ -72,7 +72,7 @@ private fun RemoteArea(viewModel: ShellViewModel, content: @Composable () -> Uni
 @Composable
 private fun ActiveScreen(viewModel: ShellViewModel, state: ShellState, settings: Settings) {
     when {
-        state.player != null -> PlayerScreen(state.player, settings.isAutoplayOn)
+        state.player != null -> PlayerScreen(state.player, settings.isAutoplayOn, viewModel.images::findStoredImage)
         state.tv != null -> TvScreen(state.tv)
         state.hasLoadFailed -> Message(Icons.Rounded.CloudOff, "Jellyfin is niet bereikbaar", "Staat de server aan? Druk op OK om het opnieuw te proberen.")
         state.channelEditor != null -> ChannelEditorScreen(state.channelEditor)

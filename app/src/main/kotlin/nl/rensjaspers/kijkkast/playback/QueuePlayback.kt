@@ -33,6 +33,7 @@ class QueuePlayback(
     private var failuresInRow = 0
     val player get() = video.player
     val state: StateFlow<PlayerState> = video.state
+    val position: StateFlow<Long> = video.position
     val queue: StateFlow<PlaybackQueue> = mutableQueue.asStateFlow()
     val problem: StateFlow<PlaybackProblem?> = mutableProblem.asStateFlow()
 

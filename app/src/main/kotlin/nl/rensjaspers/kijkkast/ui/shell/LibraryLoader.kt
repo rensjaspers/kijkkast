@@ -3,9 +3,11 @@ package nl.rensjaspers.kijkkast.ui.shell
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import nl.rensjaspers.kijkkast.data.ChannelOverviewRepository
 import nl.rensjaspers.kijkkast.data.ChannelRepository
 import nl.rensjaspers.kijkkast.data.LibraryRepository
 import nl.rensjaspers.kijkkast.data.LineupService
@@ -15,6 +17,7 @@ class LibraryLoader(
     private val library: LibraryRepository,
     private val channels: ChannelRepository,
     private val lineups: LineupService,
+    private val overviews: ChannelOverviewRepository,
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<ShellState>,
     private val showLoaded: () -> Unit,
@@ -27,7 +30,7 @@ class LibraryLoader(
         state.update { it.copy(isLoading = true, hasLoadFailed = false) }
         loading = scope.launch {
             val isLoaded = load()
-            state.update { it.copy(isLoading = false, hasLoadFailed = !isLoaded && library.library.value == null) }
+            state.update { it.copy(isLoading = false, hasLoadFailed = !isLoaded && overviews.overview.value == null) }
             if (isLoaded) {
                 showLoaded()
             }
@@ -49,13 +52,18 @@ class LibraryLoader(
 
     private suspend fun load(): Boolean {
         return try {
-            loadChannels()
-            library.refresh()
+            loadTogether()
+            overviews.awaitCurrent()
             loadedAt = SystemClock.elapsedRealtime()
             true
         } catch (_: ApiClientException) {
             false
         }
+    }
+
+    private suspend fun loadTogether() = coroutineScope {
+        launch { loadChannels() }
+        library.refresh()
     }
 
     private suspend fun loadChannels() {

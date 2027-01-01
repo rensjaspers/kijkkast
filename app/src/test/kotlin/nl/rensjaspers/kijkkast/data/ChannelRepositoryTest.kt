@@ -52,6 +52,20 @@ class ChannelRepositoryTest {
     }
 
     @Test
+    fun `impossible values are repaired and stay available as a copy`() = runTest {
+        val stored = """{"groups":["server"],"channels":[{"id":"a","name":"A","sources":[]},{"id":"a","name":"B","sources":[]},{"id":"","name":"C","sources":[]}]}"""
+        storage.values["lineup"] = stored
+        storage.values["schedule"] = """{"cursors":{"X":{"videoId":"gone","index":-4}},"airings":{"a":{"programmePath":"X","videoId":"v","positionMs":-9,"nextProgrammePath":"X"}}}"""
+        repository.refresh()
+        assertEquals(listOf("A"), repository.data.value?.lineup?.channels?.map { it.name })
+        assertEquals(0, repository.data.value?.schedule?.cursors?.get("X")?.index)
+        assertEquals(0L, repository.data.value?.schedule?.airings?.get("a")?.positionMs)
+        rename("mine")
+        repository.saveLineup()
+        assertEquals(stored, storage.values["lineup-unreadable"])
+    }
+
+    @Test
     fun `clearing leaves nothing of the previous user`() = runTest {
         repository.refresh()
         rename("mine")

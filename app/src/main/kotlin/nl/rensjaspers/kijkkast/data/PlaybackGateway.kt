@@ -1,10 +1,13 @@
 package nl.rensjaspers.kijkkast.data
 
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.api.client.exception.InvalidContentException
 import org.jellyfin.sdk.api.client.exception.TimeoutException
 import org.jellyfin.sdk.api.client.extensions.sessionApi
+import org.jellyfin.sdk.api.client.extensions.userApi
 import org.jellyfin.sdk.model.api.DeviceProfile
 import org.jellyfin.sdk.model.api.PlayMethod
 import org.jellyfin.sdk.model.api.PlaybackInfoDto
@@ -26,13 +29,20 @@ data class PlayableStream(
 class PlaybackGateway(
     private val connection: JellyfinConnection,
     private val infoReader: PlaybackInfoReader,
-    private val deviceProfile: DeviceProfile,
+    private val createDeviceProfile: () -> DeviceProfile,
 ) {
+    private val deviceProfile by lazy(createDeviceProfile)
+
     suspend fun openStream(itemId: String, allowDirectPlay: Boolean): PlayableStream {
-        val info = withTimeoutOrNull(OPENING_LIMIT_MS) { infoReader.readPlaybackInfo(itemId, createRequest(allowDirectPlay)) }
+        val request = withContext(Dispatchers.Default) { createRequest(allowDirectPlay) }
+        val info = withTimeoutOrNull(OPENING_LIMIT_MS) { infoReader.readPlaybackInfo(itemId, request) }
             ?: throw TimeoutException("No answer for $itemId")
         val source = info.mediaSources.firstOrNull() ?: throw InvalidContentException("No media source for $itemId")
         return createStream(itemId, source, info.playSessionId, allowDirectPlay)
+    }
+
+    suspend fun checkSession() {
+        connection.api.userApi.getCurrentUser()
     }
 
     suspend fun reportStart(stream: PlayableStream, positionMs: Long) {

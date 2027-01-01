@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import nl.rensjaspers.kijkkast.domain.LibrarySearcher
+import nl.rensjaspers.kijkkast.ui.components.FollowSelection
 import nl.rensjaspers.kijkkast.ui.components.DurationFormatter
 import nl.rensjaspers.kijkkast.ui.components.KeyHints
 import nl.rensjaspers.kijkkast.ui.components.KeyHint
@@ -94,7 +94,7 @@ private fun Results(state: SearchState, isActive: Boolean) {
 private fun ResultList(state: SearchState, isActive: Boolean) {
     val list = rememberLazyListState()
     val target = ((state.resultIndex ?: 0) - 2).coerceAtLeast(0)
-    LaunchedEffect(target) { list.animateScrollToItem(target) }
+    FollowSelection(list, target)
     LazyColumn(state = list, userScrollEnabled = false, contentPadding = PaddingValues(bottom = 16.dp)) {
         itemsIndexed(state.results, key = { _, result -> result.item.id }) { index, result ->
             MediaRow(result.item, result.artwork, SearchScreenLook.findHighlight(isActive && index == state.resultIndex), MediaRowSize.wide, durations.formatLength(result.item.runtimeMs), result.path)

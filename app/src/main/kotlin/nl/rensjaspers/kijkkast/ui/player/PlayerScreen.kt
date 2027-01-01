@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +46,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import nl.rensjaspers.kijkkast.domain.MediaItem
 import nl.rensjaspers.kijkkast.domain.PlaybackQueue
 import nl.rensjaspers.kijkkast.playback.PlaybackProblem
 import nl.rensjaspers.kijkkast.playback.PlayerState
+import nl.rensjaspers.kijkkast.playback.QueuePlayback
 import nl.rensjaspers.kijkkast.ui.components.Artwork
 import nl.rensjaspers.kijkkast.ui.components.DurationFormatter
+import nl.rensjaspers.kijkkast.ui.components.ImageFinder
+import nl.rensjaspers.kijkkast.ui.components.LocalImages
 import nl.rensjaspers.kijkkast.ui.components.MediaRow
 import nl.rensjaspers.kijkkast.ui.components.MediaRowSize
 import nl.rensjaspers.kijkkast.ui.components.Message
@@ -60,18 +65,21 @@ import nl.rensjaspers.kijkkast.ui.theme.Spacing
 import nl.rensjaspers.kijkkast.ui.theme.TextStyles
 
 private val durations = DurationFormatter()
+private val panelFade = Brush.verticalGradient(listOf(Color.Transparent, Palette.scrim, Palette.background))
 
 @Composable
-fun PlayerScreen(presenter: PlayerPresenter, isAutoplayOn: Boolean) {
+fun PlayerScreen(presenter: PlayerPresenter, isAutoplayOn: Boolean, findStoredImage: ImageFinder) {
     val state by presenter.playback.state.collectAsStateWithLifecycle()
     val queue by presenter.playback.queue.collectAsStateWithLifecycle()
     val view by presenter.view.collectAsStateWithLifecycle()
     val problem by presenter.playback.problem.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
-        VideoSurface(presenter.playback.player, state.aspectRatio)
-        PlayerStatus(queue.current, state, problem?.let { PlayerScreenLook.describe(it, presenter.playback.continuesAfterFailure()) }, isTitleVisible = view.panel == PlayerPanel.NONE)
-        ControlsPanel(view, state, queue, isAutoplayOn)
-        NextUpCard(presenter.findNext().takeIf { view.panel == PlayerPanel.NONE && presenter.isNextUpVisible(view) }, state)
+        VideoSurface(presenter.playback.player, state.aspectRatio, isWatching = !state.isPaused && problem == null)
+        CompositionLocalProvider(LocalImages provides findStoredImage) {
+            PlayerStatus(queue.current, state, problem?.let { PlayerScreenLook.describe(it, presenter.playback.continuesAfterFailure()) }, isTitleVisible = view.panel == PlayerPanel.NONE)
+        }
+        ControlsPanel(presenter.playback, view, state, isAutoplayOn)
+        NextUpCard(presenter, state.durationMs)
         QueuePanel(view, queue)
     }
 }
@@ -126,16 +134,17 @@ private fun PictureSign(icon: ImageVector, description: String) {
 }
 
 @Composable
-private fun BoxScope.ControlsPanel(view: PlayerViewState, state: PlayerState, queue: PlaybackQueue, isAutoplayOn: Boolean) {
+private fun BoxScope.ControlsPanel(playback: QueuePlayback, view: PlayerViewState, state: PlayerState, isAutoplayOn: Boolean) {
+    val queue by playback.queue.collectAsStateWithLifecycle()
     val isVisible = view.panel == PlayerPanel.CONTROLS || view.panel == PlayerPanel.SEEK_BAR
     AnimatedVisibility(isVisible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Palette.scrim, Palette.background)))
+            Modifier.fillMaxWidth().background(panelFade)
                 .padding(horizontal = Spacing.screenHorizontal).padding(top = 60.dp, bottom = Spacing.screenVertical),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(queue.current.name, style = TextStyles.title, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TimeBar(view, state)
+            TimeBar(playback.position, view, state.durationMs)
             if (view.panel == PlayerPanel.CONTROLS) {
                 PlayerButtons(view.button, state, queue, isAutoplayOn)
             }
@@ -144,13 +153,14 @@ private fun BoxScope.ControlsPanel(view: PlayerViewState, state: PlayerState, qu
 }
 
 @Composable
-private fun TimeBar(view: PlayerViewState, state: PlayerState) {
-    val positionMs = view.seekTargetMs ?: state.positionMs
+private fun TimeBar(position: StateFlow<Long>, view: PlayerViewState, durationMs: Long) {
+    val playedMs by position.collectAsStateWithLifecycle()
+    val positionMs = view.seekTargetMs ?: playedMs
     val isFocused = view.panel == PlayerPanel.SEEK_BAR || view.button == null
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(durations.formatClock(positionMs), style = TextStyles.body, color = Palette.text)
-        SeekBar(PlayerScreenLook.findFraction(positionMs, state.durationMs), isFocused, Modifier.weight(1f))
-        Text(durations.formatClock(state.durationMs), style = TextStyles.body, color = Palette.muted)
+        SeekBar(PlayerScreenLook.findFraction(positionMs, durationMs), isFocused, Modifier.weight(1f))
+        Text(durations.formatClock(durationMs), style = TextStyles.body, color = Palette.muted)
     }
 }
 
@@ -169,11 +179,11 @@ private fun SeekBar(fraction: Float, isFocused: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun BoxScope.NextUpCard(next: MediaItem?, state: PlayerState) {
-    if (next == null) {
-        return
-    }
-    val seconds = (state.durationMs - state.positionMs) / 1000
+private fun BoxScope.NextUpCard(presenter: PlayerPresenter, durationMs: Long) {
+    val card by presenter.nextUpCard.collectAsStateWithLifecycle()
+    val next = card ?: return
+    val positionMs by presenter.playback.position.collectAsStateWithLifecycle()
+    val seconds = (durationMs - positionMs).coerceAtLeast(0) / 1000
     Row(
         Modifier.align(Alignment.BottomEnd).padding(horizontal = Spacing.screenHorizontal, vertical = Spacing.screenVertical)
             .width(380.dp).clip(RoundedCornerShape(14.dp)).background(Palette.scrim).padding(10.dp),

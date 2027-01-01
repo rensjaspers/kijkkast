@@ -5,16 +5,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nl.rensjaspers.kijkkast.data.SettingsStore
 import nl.rensjaspers.kijkkast.domain.MediaItem
-import nl.rensjaspers.kijkkast.domain.RepeatMode
 import nl.rensjaspers.kijkkast.playback.QueuePlayback
 import nl.rensjaspers.kijkkast.ui.input.RemoteKey
 import nl.rensjaspers.kijkkast.ui.input.RemotePress
@@ -44,7 +46,10 @@ class PlayerPresenter(
     private val mutableView = MutableStateFlow(PlayerViewState())
     private var hiding: Job? = null
     private var seeking: Job? = null
+    private val nextUp = NextUpFinder()
     val view: StateFlow<PlayerViewState> = mutableView.asStateFlow()
+    val nextUpCard: StateFlow<MediaItem?> = combine(playback.position, playback.state, playback.queue, playback.problem, view) { _, _, _, _, _ -> findNextUpCard() }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
         scope.launch { playback.queue.map { it.current.id to it.position }.distinctUntilChanged().collect { cancelSeek() } }
@@ -65,19 +70,18 @@ class PlayerPresenter(
         scope.cancel()
     }
 
-    fun isNextUpVisible(view: PlayerViewState = mutableView.value): Boolean {
-        val state = playback.state.value
-        val isNearEnd = state.durationMs > 0 && state.durationMs - state.positionMs in 0..findNoticeMs(state.durationMs)
-        val canShow = isNearEnd && playback.problem.value == null
-        return canShow && view.dismissedCardFor != playback.queue.value.current.id && findNext() != null
-    }
-
-    fun findNext(): MediaItem? {
+    private fun findNextUpCard(): MediaItem? {
         val queue = playback.queue.value
-        if (queue.repeat == RepeatMode.ONE) {
+        val isHidden = view.value.panel != PlayerPanel.NONE || view.value.dismissedCardFor == queue.current.id
+        if (isHidden || playback.problem.value != null || !isNearEnd()) {
             return null
         }
-        return queue.continueAfterEnd(settings.settings.value.isAutoplayOn)?.current
+        return nextUp.find(queue, settings.settings.value.isAutoplayOn)
+    }
+
+    private fun isNearEnd(): Boolean {
+        val durationMs = playback.state.value.durationMs
+        return durationMs > 0 && durationMs - playback.position.value in 0..findNoticeMs(durationMs)
     }
 
     private fun findNoticeMs(durationMs: Long): Long = (durationMs / 4).coerceAtMost(NEXT_UP_MS)
@@ -128,7 +132,7 @@ class PlayerPresenter(
     private fun goBack() {
         when {
             view.value.panel == PlayerPanel.SEEK_BAR -> hidePanel()
-            isNextUpVisible() -> mutableView.update { it.copy(dismissedCardFor = playback.queue.value.current.id) }
+            findNextUpCard() != null -> mutableView.update { it.copy(dismissedCardFor = playback.queue.value.current.id) }
             else -> navigator.closePlayback()
         }
     }
@@ -204,7 +208,7 @@ class PlayerPresenter(
         if (state.durationMs <= 0) {
             return
         }
-        val from = view.value.seekTargetMs ?: state.positionMs
+        val from = view.value.seekTargetMs ?: playback.position.value
         val target = (from + direction * findSeekStep(press)).coerceIn(0, state.durationMs)
         mutableView.update { it.copy(seekTargetMs = target, panel = findSeekPanel(it.panel)) }
         scheduleSeek(target)

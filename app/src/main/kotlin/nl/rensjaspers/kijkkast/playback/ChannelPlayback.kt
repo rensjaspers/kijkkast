@@ -8,20 +8,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import nl.rensjaspers.kijkkast.data.ChannelRepository
 import nl.rensjaspers.kijkkast.data.PlayableStream
 import nl.rensjaspers.kijkkast.data.PlaybackGateway
-import nl.rensjaspers.kijkkast.data.SessionWork
+import nl.rensjaspers.kijkkast.data.ScheduleSaver
 import nl.rensjaspers.kijkkast.data.SettingsStore
 import nl.rensjaspers.kijkkast.domain.OnAirChannel
-import org.jellyfin.sdk.api.client.exception.ApiClientException
 
 class ChannelPlayback(
     context: Context,
     private val scope: CoroutineScope,
-    private val work: SessionWork,
     gateway: PlaybackGateway,
-    private val repository: ChannelRepository,
+    private val schedules: ScheduleSaver,
     private val guide: ChannelGuide,
     private val settings: SettingsStore,
 ) : VideoPlaybackEvents, SkipActions {
@@ -52,21 +49,21 @@ class ChannelPlayback(
 
     fun airNext() {
         val channel = now.value?.channel ?: return
-        commitPending()
-        leaveChannel()
-        guide.finish(channel)
-        persistSchedule()
-        val plan = guide.planNext(channel)
-        announce(plan)
-        play(plan)
+        if (isOnAir) {
+            savePosition()
+            guide.finish(channel)
+            isOnAir = false
+            schedules.save()
+        }
+        replaceAiring(channel)
     }
 
     fun retry() {
-        failuresInRow = 0
         if (problem.value == PlaybackProblem.UNPLAYABLE) {
-            airNext()
+            now.value?.channel?.let(::tuneTo)
             return
         }
+        failuresInRow = 0
         mutableProblem.value = null
         video.retry()
     }
@@ -98,10 +95,11 @@ class ChannelPlayback(
 
     override fun handleFailure(problem: PlaybackProblem) {
         failuresInRow++
+        val channel = now.value?.channel ?: return
         if (problem == PlaybackProblem.UNPLAYABLE && failuresInRow < MAX_FAILURES) {
-            airNext()
+            replaceAiring(channel)
         } else {
-            mutableProblem.value = problem
+            giveUp(problem)
         }
     }
 
@@ -110,6 +108,21 @@ class ChannelPlayback(
         positionSaves.cancel()
         systemControls.release()
         video.release()
+    }
+
+    private fun giveUp(reason: PlaybackProblem) {
+        if (reason == PlaybackProblem.UNPLAYABLE) {
+            pending = null
+        }
+        mutableProblem.value = reason
+    }
+
+    private fun replaceAiring(channel: OnAirChannel) {
+        val unseen = pending
+        leaveChannel()
+        val plan = guide.planNext(channel, unseen)
+        announce(plan)
+        play(plan)
     }
 
     private fun leaveChannel() {
@@ -133,14 +146,14 @@ class ChannelPlayback(
     private fun commitPending() {
         pending?.let(guide::commit) ?: return
         pending = null
-        persistSchedule()
+        schedules.save()
     }
 
     private fun savePosition() {
         val channel = now.value?.channel ?: return
         if (isOnAir) {
             guide.savePosition(channel, video.positionMs)
-            persistSchedule()
+            schedules.save()
         }
     }
 
@@ -150,14 +163,6 @@ class ChannelPlayback(
             if (state.value.isPlaying) {
                 savePosition()
             }
-        }
-    }
-
-    private fun persistSchedule() = work.launch {
-        try {
-            repository.saveSchedule()
-        } catch (_: ApiClientException) {
-            return@launch
         }
     }
 

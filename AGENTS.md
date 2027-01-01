@@ -25,6 +25,12 @@ addresses and screenshots of a real library out of it. `kijkkast.assets` points 
 Work that belongs to one login (reporting, saving) runs in `SessionWork`. Ending a session goes through one path,
 `ShellViewModel.endSessionWork`, so nothing of the previous user can reach the next one.
 
+`Library.structure` stays the same object while only watch states change. Search index and programmes are kept as long as it
+is the same; build anything else that is expensive on a background thread and keep it the same way. `ChannelOverviewRepository`
+has the programmes and channels for Start, Tv and the channel editor.
+
+A Tv channel plans in memory (`AiringPlan`) and stores the plan only when the picture is there.
+
 ## Jellyfin SDK 1.9
 
 - `SessionApiClient` moves every request to a background thread: the SDK reads the response body on the calling thread, and
@@ -60,3 +66,7 @@ User `test`, password `test`. All videos are synthetic. An emulator reaches it a
 
     adb connect <tv>:5555
     adb install -r app/build/outputs/apk/release/app-release.apk
+    adb shell cmd package compile -m speed -f nl.rensjaspers.kijkkast
+
+Without the last command Android interprets the app for the first days, which makes scrolling less smooth. Run it after every
+install, when nobody is watching.

@@ -32,6 +32,7 @@ class VideoPlayback(
     private var resumeMs = 0L
     val player get() = engine.player
     val state: StateFlow<PlayerState> = engine.state
+    val position: StateFlow<Long> = engine.position
     val positionMs: Long get() = findPosition()
 
     fun play(item: MediaItem, startMs: Long) {
@@ -71,6 +72,16 @@ class VideoPlayback(
 
     override fun handleEnded() = events.handleEnded()
 
+    override fun handleSessionRejected() {
+        resumeMs = positionMs
+        stream = null
+        loading?.cancel()
+        loading = scope.launch {
+            checkSession()
+            events.handleFailure(PlaybackProblem.SERVER_UNREACHABLE)
+        }
+    }
+
     override fun handleFailure(problem: PlaybackProblem) {
         val item = current ?: return
         val canFallBack = problem == PlaybackProblem.UNPLAYABLE && stream?.isTranscoded == false
@@ -87,7 +98,7 @@ class VideoPlayback(
         if (stream == null) {
             return resumeMs
         }
-        return state.value.positionMs
+        return position.value
     }
 
     private fun load(item: MediaItem, allowDirectPlay: Boolean) {
@@ -100,6 +111,14 @@ class VideoPlayback(
                 Log.w(LOG_TAG, "Stream could not be opened: ${error.javaClass.simpleName}")
                 events.handleFailure(problems.classify(error))
             }
+        }
+    }
+
+    private suspend fun checkSession() {
+        try {
+            gateway.checkSession()
+        } catch (error: ApiClientException) {
+            Log.w(LOG_TAG, "Session could not be checked: ${error.javaClass.simpleName}")
         }
     }
 

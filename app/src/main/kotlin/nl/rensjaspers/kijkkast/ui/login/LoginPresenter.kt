@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nl.rensjaspers.kijkkast.data.JellyfinConnection
@@ -21,6 +22,7 @@ data class LoginState(val serverUrl: String, val code: String? = null, val isBus
 class LoginPresenter(private val scope: CoroutineScope, private val connection: JellyfinConnection, initialServerUrl: String) {
     private val urls = ServerUrlParser()
     private val mutableState = MutableStateFlow(LoginState(initialServerUrl))
+    private val isVisible = MutableStateFlow(true)
     private var attempt: Job? = null
     val state: StateFlow<LoginState> = mutableState.asStateFlow()
 
@@ -28,6 +30,14 @@ class LoginPresenter(private val scope: CoroutineScope, private val connection: 
         if (initialServerUrl.isNotEmpty()) {
             requestCode(initialServerUrl)
         }
+    }
+
+    fun pause() {
+        isVisible.value = false
+    }
+
+    fun resume() {
+        isVisible.value = true
     }
 
     fun requestCode(serverUrl: String) = startAttempt(serverUrl) { url ->
@@ -62,6 +72,7 @@ class LoginPresenter(private val scope: CoroutineScope, private val connection: 
     private suspend fun awaitApproval(ticket: QuickConnectTicket) {
         while (!connection.finishQuickConnect(ticket)) {
             delay(POLL_INTERVAL_MS)
+            isVisible.first { it }
         }
     }
 

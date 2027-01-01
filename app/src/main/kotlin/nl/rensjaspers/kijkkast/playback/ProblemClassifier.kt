@@ -25,6 +25,11 @@ class ProblemClassifier {
         }
     }
 
+    @OptIn(UnstableApi::class)
+    fun isSessionRejected(error: PlaybackException): Boolean {
+        return (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode == UNAUTHORIZED
+    }
+
     private fun classifyStatus(status: Int): PlaybackProblem {
         if (status in TEMPORARY_STATUSES) {
             return PlaybackProblem.SERVER_UNREACHABLE
@@ -33,7 +38,8 @@ class ProblemClassifier {
     }
 
     private companion object {
-        val TEMPORARY_STATUSES = setOf(408, 429, 502, 503, 504)
+        const val UNAUTHORIZED = 401
+        val TEMPORARY_STATUSES = setOf(UNAUTHORIZED, 408, 429, 502, 503, 504)
         val CONNECTION_ERRORS = setOf(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
