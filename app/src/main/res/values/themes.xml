@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Kijkkast" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+    <color name="background">#0E1219</color>
+</resources>

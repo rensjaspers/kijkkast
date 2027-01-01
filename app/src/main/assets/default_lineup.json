@@ -1,0 +1,13 @@
+{
+  "groups": ["Kinderen/Peuters", "Kinderen/Tekenfilms", "Kinderen/Avontuur"],
+  "channels": [
+    { "id": "kids", "name": "Kindertv", "sources": ["Kinderen", "Leren", "Spel"], "maxEpisodeMinutes": 60 },
+    { "id": "little-ones", "name": "Kleintjes", "sources": ["Kinderen/Peuters"], "maxEpisodeMinutes": 60 },
+    { "id": "cartoons", "name": "Tekenfilms", "sources": ["Kinderen/Tekenfilms"], "maxEpisodeMinutes": 60 },
+    { "id": "kids-series", "name": "Jeugdseries", "sources": ["Kinderen/Avontuur"], "maxEpisodeMinutes": 60 },
+    { "id": "discovery", "name": "Ontdekken", "sources": ["Leren"], "maxEpisodeMinutes": 60 },
+    { "id": "makers", "name": "Maken", "sources": ["Maken"], "maxEpisodeMinutes": 60 },
+    { "id": "comedy", "name": "Humor", "sources": ["Humor"], "maxEpisodeMinutes": 100 },
+    { "id": "movies", "name": "Films", "sources": ["Films"] }
+  ]
+}

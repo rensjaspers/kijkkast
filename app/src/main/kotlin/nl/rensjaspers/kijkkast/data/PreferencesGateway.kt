@@ -1,0 +1,24 @@
+package nl.rensjaspers.kijkkast.data
+
+import org.jellyfin.sdk.api.client.extensions.displayPreferenceApi
+import org.jellyfin.sdk.model.api.DisplayPreferencesDto
+
+class PreferencesGateway(private val connection: JellyfinConnection) : PreferencesStorage {
+    override suspend fun load(): Map<String, String?> = loadPreferences().customPrefs
+
+    override suspend fun save(values: Map<String, String>) {
+        val current = loadPreferences()
+        val changed = current.copy(customPrefs = current.customPrefs + values)
+        connection.api.displayPreferenceApi.updateDisplayPreferences(PREFERENCES_ID, connection.userId, CLIENT, changed)
+    }
+
+    private suspend fun loadPreferences(): DisplayPreferencesDto {
+        val preferences by connection.api.displayPreferenceApi.getDisplayPreferences(PREFERENCES_ID, connection.userId, CLIENT)
+        return preferences
+    }
+
+    private companion object {
+        const val PREFERENCES_ID = "kijkkast"
+        const val CLIENT = "kijkkast"
+    }
+}
