@@ -14,7 +14,7 @@ class LeftPlaybackTest {
 
     @Test
     fun `a shuffled queue comes back exactly as it was left`() {
-        val left: LeftPlayback = LeftPlayback.Video(5, shuffled.createSnapshot(), 630_000)
+        val left: LeftPlayback = LeftPlayback.Video(5, shuffled.createSnapshot(), 630_000, isFromFolders = true)
         val stored = Json.decodeFromString<LeftPlayback>(Json.encodeToString(left)) as LeftPlayback.Video
         assertEquals(630_000, stored.positionMs)
         assertEquals(shuffled, PlaybackQueue.restore(stored.queue, library))

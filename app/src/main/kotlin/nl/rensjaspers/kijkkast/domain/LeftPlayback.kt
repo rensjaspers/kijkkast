@@ -9,7 +9,7 @@ sealed interface LeftPlayback {
     fun isRecent(now: Long): Boolean = now - leftAt in 0..MAX_AGE_MS
 
     @Serializable
-    data class Video(override val leftAt: Long, val queue: QueueSnapshot, val positionMs: Long) : LeftPlayback
+    data class Video(override val leftAt: Long, val queue: QueueSnapshot, val positionMs: Long, val isFromFolders: Boolean) : LeftPlayback
 
     @Serializable
     data class Tv(override val leftAt: Long, val channelId: String?) : LeftPlayback

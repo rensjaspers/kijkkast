@@ -53,7 +53,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     private val pinGate = PinGate(container.settings, mutableState)
     private val exitGuard = ExitGuard(viewModelScope, mutableState) { mutableEvents.tryEmit(ShellEvent.CLOSE_APP) }
     private val actions = ItemActions(container.library, container.queues, this)
-    private val resumer = PlaybackResumer(container.leftPlayback, container.library, ::openPlayer, ::openTv)
+    private val resumer = PlaybackResumer(container.leftPlayback, container.library, { showTab(Tab.FOLDERS) }, ::openPlayer, ::openTv)
     val tabs = TabContents(container.overviews, container.library)
     private var tabBeforeFolders = Tab.START
     val state: StateFlow<ShellState> = mutableState.asStateFlow()

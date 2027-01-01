@@ -10,11 +10,12 @@ import nl.rensjaspers.kijkkast.ui.tv.TvPresenter
 class PlaybackResumer(
     private val store: LeftPlaybackStore,
     private val library: LibraryRepository,
+    private val showFolders: () -> Unit,
     private val openPlayer: (PlaybackQueue) -> PlayerPresenter,
     private val openTv: () -> TvPresenter?,
 ) {
     fun remember(shown: ShellState) {
-        shown.player?.let { rememberVideo(it) }
+        shown.player?.let { rememberVideo(it, shown.tab) }
         shown.tv?.let { store.save(LeftPlayback.Tv(System.currentTimeMillis(), it.playback.now.value?.channel?.channel?.id)) }
     }
 
@@ -36,13 +37,16 @@ class PlaybackResumer(
         }
     }
 
-    private fun rememberVideo(player: PlayerPresenter) {
+    private fun rememberVideo(player: PlayerPresenter, tab: Tab) {
         val queue = player.playback.queue.value.createSnapshot()
-        store.save(LeftPlayback.Video(System.currentTimeMillis(), queue, player.playback.positionMs))
+        store.save(LeftPlayback.Video(System.currentTimeMillis(), queue, player.playback.positionMs, isFromFolders = tab == Tab.FOLDERS))
     }
 
     private fun resumeVideo(left: LeftPlayback.Video) {
         val queue = library.library.value?.let { PlaybackQueue.restore(left.queue, it) } ?: return
+        if (left.isFromFolders) {
+            showFolders()
+        }
         openPlayer(queue).startPaused(left.positionMs)
     }
 }
