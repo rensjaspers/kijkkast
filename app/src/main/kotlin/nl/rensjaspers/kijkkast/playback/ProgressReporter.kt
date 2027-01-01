@@ -17,7 +17,7 @@ class ProgressReporter(
     private val order = Mutex()
     private var progress: Job? = null
 
-    fun reportStart(stream: PlayableStream, positionMs: Long) = report { gateway.reportStart(stream, positionMs) }
+    fun reportStart(stream: PlayableStream, positionMs: Long, isPaused: Boolean) = report { gateway.reportStart(stream, positionMs, isPaused) }
 
     fun reportProgress(stream: PlayableStream, positionMs: Long, isPaused: Boolean) {
         progress?.cancel()

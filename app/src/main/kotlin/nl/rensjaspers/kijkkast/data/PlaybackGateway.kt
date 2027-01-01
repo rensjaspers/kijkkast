@@ -46,8 +46,8 @@ class PlaybackGateway(
         answers.read { connection.api.userApi.getCurrentUser() }
     }
 
-    suspend fun reportStart(stream: PlayableStream, positionMs: Long) {
-        connection.api.sessionApi.reportPlaybackStart(createStartInfo(stream, positionMs))
+    suspend fun reportStart(stream: PlayableStream, positionMs: Long, isPaused: Boolean) {
+        connection.api.sessionApi.reportPlaybackStart(createStartInfo(stream, positionMs, isPaused))
     }
 
     suspend fun reportProgress(stream: PlayableStream, positionMs: Long, isPaused: Boolean) {
@@ -88,12 +88,12 @@ class PlaybackGateway(
         return "${connection.api.baseUrl}/Videos/$itemId/stream?static=true&mediaSourceId=$sourceId&ApiKey=${connection.api.accessToken}"
     }
 
-    private fun createStartInfo(stream: PlayableStream, positionMs: Long) = PlaybackStartInfo(
+    private fun createStartInfo(stream: PlayableStream, positionMs: Long, isPaused: Boolean) = PlaybackStartInfo(
         canSeek = true,
         itemId = UUID.fromString(stream.itemId),
         mediaSourceId = stream.mediaSourceId,
         playSessionId = stream.playSessionId,
-        isPaused = false,
+        isPaused = isPaused,
         isMuted = false,
         positionTicks = positionMs * TICKS_PER_MS,
         playMethod = findPlayMethod(stream),

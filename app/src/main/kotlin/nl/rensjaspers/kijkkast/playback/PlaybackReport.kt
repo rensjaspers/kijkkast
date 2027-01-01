@@ -18,7 +18,7 @@ class PlaybackReport(
     fun start(stream: PlayableStream, positionMs: Long) {
         stop(positionMs)
         reported = stream
-        reporter.reportStart(stream, positionMs)
+        reporter.reportStart(stream, positionMs, isPaused())
         progress = scope.launch { reportRegularly(stream) }
     }
 
