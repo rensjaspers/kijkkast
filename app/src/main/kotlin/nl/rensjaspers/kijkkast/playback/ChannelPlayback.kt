@@ -3,6 +3,7 @@ package nl.rensjaspers.kijkkast.playback
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,12 +41,7 @@ class ChannelPlayback(
     fun tuneTo(channel: OnAirChannel) {
         failuresInRow = 0
         leaveChannel()
-        val plan = guide.planTuneIn(channel)
-        announce(plan)
-        tuning = scope.launch {
-            delay(TUNING_DELAY_MS)
-            play(plan)
-        }
+        playNewest(TUNING_DELAY_MS) { guide.planTuneIn(channel) }
     }
 
     fun airNext() {
@@ -120,9 +116,32 @@ class ChannelPlayback(
     private fun replaceAiring(current: NowAiring) {
         val unseen = pending
         leaveChannel()
+        if (unseen == null) {
+            playNewest(0) { guide.planNext(current, null) }
+            return
+        }
         val plan = guide.planNext(current, unseen)
         announce(plan)
         play(plan)
+    }
+
+    private fun playNewest(minimumDelayMs: Long, createPlan: () -> AiringPlan) {
+        val plan = createPlan()
+        announce(plan)
+        tuning = scope.launch {
+            coroutineScope {
+                launch { delay(minimumDelayMs) }
+                schedules.synchronize()
+            }
+            play(findNewest(plan, createPlan))
+        }
+    }
+
+    private fun findNewest(plan: AiringPlan, createPlan: () -> AiringPlan): AiringPlan {
+        if (guide.isUpToDate(plan)) {
+            return plan
+        }
+        return createPlan().also(::announce)
     }
 
     private fun leaveChannel() {

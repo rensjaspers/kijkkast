@@ -44,6 +44,12 @@ class ChannelGuide(
         return plan(channel, unseen?.base ?: current, planned)
     }
 
+    fun isUpToDate(plan: AiringPlan): Boolean {
+        val channelId = plan.now.channel.channel.id
+        val current = loadSchedule()
+        return current.cursors == plan.base.cursors && current.airings[channelId] == plan.base.airings[channelId]
+    }
+
     fun commit(plan: AiringPlan) = repository.changeSchedule {
         plan.schedule.rebase(plan.base, it).copy(lastChannelId = plan.now.channel.channel.id)
     }

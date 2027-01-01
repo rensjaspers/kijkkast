@@ -174,6 +174,15 @@ class ChannelSchedulerTest {
     }
 
     @Test
+    fun `the furthest position of the same episode is kept`() {
+        val base = scheduler.tuneIn(TvSchedule(), "kids", programmes)
+        val slow = scheduler.savePosition(base, "kids", base.airings.getValue("kids"), 15_000)
+        val fast = savePosition(base, "kids")
+        assertEquals(fast.airings, slow.rebase(base, fast).airings)
+        assertEquals(fast.airings, fast.rebase(base, slow).airings)
+    }
+
+    @Test
     fun `saving a position keeps the channel another television chose`() {
         val base = scheduler.tuneIn(TvSchedule(), "kids", programmes)
         val elsewhere = scheduler.tuneIn(base, "two", programmes)

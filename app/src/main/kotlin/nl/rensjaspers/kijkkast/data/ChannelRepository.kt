@@ -48,6 +48,14 @@ class ChannelRepository(private val storage: PreferencesStorage, readDefaultLine
 
     suspend fun saveSchedule() = save(schedule)
 
+    suspend fun synchronizeSchedule() {
+        if (schedule.hasUnsavedChanges) {
+            saveSchedule()
+        } else {
+            refresh()
+        }
+    }
+
     fun clear() {
         lineup.clear()
         schedule.clear()

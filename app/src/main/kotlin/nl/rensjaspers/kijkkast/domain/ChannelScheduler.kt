@@ -27,7 +27,7 @@ data class TvSchedule(
     }
 
     private fun isAhead(changed: Airing, base: Airing?, stored: Airing?): Boolean {
-        if (stored?.isFinished == true && stored.hasSameEpisode(changed)) {
+        if (stored != null && stored.isFurtherThan(changed)) {
             return false
         }
         if (stored == null || stored.hasSameEpisode(base)) {
@@ -58,6 +58,10 @@ data class Airing(
     val airingNumber: Int = 0,
     val isFinished: Boolean = false,
 ) {
+    fun isFurtherThan(other: Airing): Boolean {
+        return hasSameEpisode(other) && (isFinished || (!other.isFinished && positionMs > other.positionMs))
+    }
+
     fun hasSameEpisode(other: Airing?): Boolean {
         return other != null && programmePath == other.programmePath && videoId == other.videoId && airingNumber == other.airingNumber
     }

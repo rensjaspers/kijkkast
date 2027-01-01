@@ -11,6 +11,7 @@ import nl.rensjaspers.kijkkast.domain.LibraryFixture
 import nl.rensjaspers.kijkkast.domain.Lineup
 import nl.rensjaspers.kijkkast.domain.TvSchedule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import kotlin.random.Random
 
@@ -20,8 +21,9 @@ class ChannelGuideTest {
         .addVideos("X", "X 1", "X 2", "X 3").addVideos("Y", "Y 1", "Y 2", "Y 3").addVideos("Adults", "A 1")
         .build()
     private val lineup = Lineup(emptyList(), listOf(Channel("kids", "Kids", listOf("Kids"))))
-    private val repository = ChannelRepository(EmptyStorage()) { """{"groups":[],"channels":[{"id":"kids","name":"Kids","sources":["Kids"]}]}""" }
-    private val guide = ChannelGuide(repository, ChannelOverview.create(library, lineup), ChannelScheduler(Random(5)))
+    private val storage = SharedStorage()
+    private val repository = createRepository()
+    private val guide = createGuide(repository)
     private val schedule: TvSchedule get() = repository.data.value!!.schedule
 
     @Test
@@ -80,12 +82,45 @@ class ChannelGuideTest {
         assertEquals(newer.episode to 90_000L, next.episode to next.positionMs)
     }
 
-    private class EmptyStorage : PreferencesStorage {
-        override suspend fun load(): Map<String, String?> = emptyMap()
+    @Test
+    fun `a newer episode of another television is found before playing`() = runTest {
+        val elsewhere = createRepository()
+        listOf(repository, elsewhere).forEach { it.refresh() }
+        val older = guide.planTuneIn(guide.listOnAir().single()).also(guide::commit).now
+        repository.saveSchedule()
+        val newer = goOnElsewhere(elsewhere)
+        guide.finish(older)
+        val stale = guide.planNext(older, null)
+        repository.synchronizeSchedule()
+        assertFalse(guide.isUpToDate(stale))
+        val next = guide.planNext(older, null).now
+        assertEquals(newer.episode to 90_000L, next.episode to next.positionMs)
+    }
+
+    private suspend fun goOnElsewhere(elsewhere: ChannelRepository): NowAiring {
+        elsewhere.synchronizeSchedule()
+        val other = createGuide(elsewhere)
+        val older = other.planTuneIn(other.listOnAir().single()).now
+        other.finish(older)
+        val newer = other.planNext(older, null).also(other::commit).now
+        other.savePosition(newer, 90_000)
+        elsewhere.saveSchedule()
+        return newer
+    }
+
+    private fun createGuide(channels: ChannelRepository) = ChannelGuide(channels, ChannelOverview.create(library, lineup), ChannelScheduler(Random(5)))
+
+    private fun createRepository() = ChannelRepository(storage) { """{"groups":[],"channels":[{"id":"kids","name":"Kids","sources":["Kids"]}]}""" }
+
+    private class SharedStorage : PreferencesStorage {
+        private var values = emptyMap<String, String?>()
+
+        override suspend fun load(): Map<String, String?> = values
 
         override suspend fun update(change: (Map<String, String?>) -> Map<String, String>): Boolean {
-            change(emptyMap())
-            return false
+            val before = values
+            values = before + change(before)
+            return values != before
         }
     }
 }
