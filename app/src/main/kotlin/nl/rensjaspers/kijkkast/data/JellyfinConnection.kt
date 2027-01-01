@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.ApiClientException
+import org.jellyfin.sdk.api.client.exception.InvalidContentException
 import org.jellyfin.sdk.api.client.extensions.authenticationApi
 import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.model.api.AuthenticateUserByName
@@ -23,6 +24,7 @@ class JellyfinConnection(
     private val applicationScope: CoroutineScope,
 ) {
     val api: ApiClient = SessionApiClient(jellyfin.createApi(), ::endRejectedSession)
+    private val answers = AnswerGuard()
     private val mutableSession = MutableStateFlow(sessionStore.load())
     val session: StateFlow<Session?> = mutableSession.asStateFlow()
 
@@ -32,26 +34,26 @@ class JellyfinConnection(
 
     val userId: UUID get() = UUID.fromString(session.value?.userId ?: throw ApiClientException("No active session"))
 
-    suspend fun logIn(serverUrl: String, userName: String, password: String) {
+    suspend fun logIn(serverUrl: String, userName: String, password: String) = answers.read {
         connect(serverUrl)
         val result by api.authenticationApi.authenticateUserByName(AuthenticateUserByName(userName, password))
         startSession(serverUrl, result)
     }
 
-    suspend fun requestQuickConnect(serverUrl: String): QuickConnectTicket {
+    suspend fun requestQuickConnect(serverUrl: String): QuickConnectTicket = answers.read {
         connect(serverUrl)
         val result by api.authenticationApi.initiateQuickConnect()
-        return QuickConnectTicket(serverUrl, result.code, result.secret)
+        QuickConnectTicket(serverUrl, result.code, result.secret)
     }
 
-    suspend fun finishQuickConnect(ticket: QuickConnectTicket): Boolean {
+    suspend fun finishQuickConnect(ticket: QuickConnectTicket): Boolean = answers.read {
         val state by api.authenticationApi.getQuickConnectState(ticket.secret)
         if (!state.authenticated) {
-            return false
+            return@read false
         }
         val result by api.authenticationApi.authenticateWithQuickConnect(QuickConnectDto(ticket.secret))
         startSession(ticket.serverUrl, result)
-        return true
+        true
     }
 
     fun logOut() {
@@ -85,8 +87,9 @@ class JellyfinConnection(
     private fun connect(serverUrl: String) = api.update(serverUrl, null)
 
     private fun startSession(serverUrl: String, result: AuthenticationResult) {
-        val user = checkNotNull(result.user)
-        val session = Session(serverUrl, checkNotNull(result.accessToken), user.id.toString(), user.name.orEmpty())
+        val user = result.user ?: throw InvalidContentException("No user in the login answer")
+        val accessToken = result.accessToken ?: throw InvalidContentException("No token in the login answer")
+        val session = Session(serverUrl, accessToken, user.id.toString(), user.name.orEmpty())
         api.update(session.serverUrl, session.accessToken)
         sessionStore.save(session)
         mutableSession.value = session

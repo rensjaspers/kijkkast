@@ -19,18 +19,18 @@ private const val SCREEN_RATIO = 16f / 9f
 
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoSurface(player: Player, aspectRatio: Float) {
-    KeepScreenOn()
+fun VideoSurface(player: Player, aspectRatio: Float, isWatching: Boolean) {
+    KeepScreenOn(isWatching)
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         PlayerSurface(player, Modifier.aspectRatio(aspectRatio, matchHeightConstraintsFirst = aspectRatio < SCREEN_RATIO))
     }
 }
 
 @Composable
-private fun KeepScreenOn() {
+private fun KeepScreenOn(isWatching: Boolean) {
     val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
+    DisposableEffect(view, isWatching) {
+        view.keepScreenOn = isWatching
         onDispose { view.keepScreenOn = false }
     }
 }

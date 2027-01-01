@@ -9,8 +9,8 @@ class ProblemClassifierTest {
     private val classifier = ProblemClassifier()
 
     @Test
-    fun `a busy or silent server is worth another try`() {
-        listOf(InvalidStatusException(503), InvalidStatusException(429), TimeoutException()).forEach {
+    fun `a busy, silent or refusing server is worth another try`() {
+        listOf(InvalidStatusException(503), InvalidStatusException(429), InvalidStatusException(401), TimeoutException()).forEach {
             assertEquals(PlaybackProblem.SERVER_UNREACHABLE, classifier.classify(it))
         }
     }

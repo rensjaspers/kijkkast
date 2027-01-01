@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,14 +30,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import nl.rensjaspers.kijkkast.domain.MediaItem
-import nl.rensjaspers.kijkkast.ui.components.Artwork
 import nl.rensjaspers.kijkkast.ui.components.ChannelBadge
 import nl.rensjaspers.kijkkast.ui.components.DurationFormatter
 import nl.rensjaspers.kijkkast.ui.components.FolderBadge
+import nl.rensjaspers.kijkkast.ui.components.FollowSelection
 import nl.rensjaspers.kijkkast.ui.components.KeyHints
 import nl.rensjaspers.kijkkast.ui.components.KeyHint
 import nl.rensjaspers.kijkkast.ui.components.MediaTile
 import nl.rensjaspers.kijkkast.ui.components.MenuOverlay
+import nl.rensjaspers.kijkkast.ui.components.SettledArtwork
 import nl.rensjaspers.kijkkast.ui.components.VideoCountLabel
 import nl.rensjaspers.kijkkast.ui.components.WatchProgress
 import nl.rensjaspers.kijkkast.ui.theme.Palette
@@ -46,6 +46,8 @@ import nl.rensjaspers.kijkkast.ui.theme.Spacing
 import nl.rensjaspers.kijkkast.ui.theme.TextStyles
 
 private val durations = DurationFormatter()
+private val sideFade = Brush.horizontalGradient(0.1f to Palette.background, 0.7f to Color.Transparent)
+private val bottomFade = Brush.verticalGradient(0.6f to Color.Transparent, 1f to Palette.background)
 
 @Composable
 fun StartScreen(presenter: StartPresenter, isActive: Boolean) {
@@ -72,9 +74,9 @@ private fun Hero(tile: StartTile?, isActive: Boolean) {
 @Composable
 private fun HeroArtwork(artwork: MediaItem?, modifier: Modifier) {
     Box(modifier.width(460.dp).fillMaxHeight()) {
-        Artwork(artwork, isFolder = false, HERO_WIDTH_PX, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.1f to Palette.background, 0.7f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Palette.background)))
+        SettledArtwork(artwork, HERO_WIDTH_PX, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(sideFade))
+        Box(Modifier.fillMaxSize().background(bottomFade))
     }
 }
 
@@ -90,7 +92,7 @@ private fun HeroText(tile: StartTile, isActive: Boolean, modifier: Modifier) {
 @Composable
 private fun TileRows(state: StartState, isActive: Boolean) {
     val list = rememberLazyListState()
-    LaunchedEffect(state.rowIndex) { list.animateScrollToItem(state.rowIndex) }
+    FollowSelection(list, state.rowIndex)
     LazyColumn(state = list, userScrollEnabled = false, contentPadding = PaddingValues(top = 6.dp, bottom = 300.dp)) {
         itemsIndexed(state.rows, key = { _, row -> row.id }) { index, row ->
             TileRow(row, state.findSelectedIndex(row), isActive && index == state.rowIndex)
@@ -101,7 +103,7 @@ private fun TileRows(state: StartState, isActive: Boolean) {
 @Composable
 private fun TileRow(row: StartRow, selected: Int, isActive: Boolean) {
     val list = rememberLazyListState(selected)
-    LaunchedEffect(selected) { list.animateScrollToItem(selected) }
+    FollowSelection(list, selected)
     Column(Modifier.height(212.dp)) {
         RowTitle(row, selected, isActive)
         LazyRow(

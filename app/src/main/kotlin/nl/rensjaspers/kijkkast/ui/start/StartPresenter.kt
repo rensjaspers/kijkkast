@@ -5,16 +5,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import nl.rensjaspers.kijkkast.data.ChannelRepository
-import nl.rensjaspers.kijkkast.data.LibraryRepository
-import nl.rensjaspers.kijkkast.domain.Library
-import nl.rensjaspers.kijkkast.domain.Lineup
+import nl.rensjaspers.kijkkast.data.ChannelOverviewRepository
+import nl.rensjaspers.kijkkast.domain.ChannelOverview
 import nl.rensjaspers.kijkkast.domain.MediaItem
 import nl.rensjaspers.kijkkast.ui.input.RemoteKey
 import nl.rensjaspers.kijkkast.ui.input.RemotePress
@@ -27,8 +23,7 @@ import nl.rensjaspers.kijkkast.ui.shell.RemoteScreen
 
 class StartPresenter(
     scope: CoroutineScope,
-    library: LibraryRepository,
-    channels: ChannelRepository,
+    overviews: ChannelOverviewRepository,
     private val actions: ItemActions,
     private val navigator: Navigator,
 ) : RemoteScreen {
@@ -39,10 +34,7 @@ class StartPresenter(
     val hasMenu: Boolean get() = state.value.menu != null
 
     init {
-        val lineups = channels.data.map { it?.lineup }.distinctUntilChanged()
-        scope.launch {
-            combine(library.library, lineups, ::buildRows).flowOn(Dispatchers.Default).collect(::showRows)
-        }
+        scope.launch { overviews.overview.map(::buildRows).flowOn(Dispatchers.Default).collect(::showRows) }
     }
 
     override fun handle(press: RemotePress) {
@@ -76,12 +68,7 @@ class StartPresenter(
         }
     }
 
-    private fun buildRows(library: Library?, lineup: Lineup?): List<StartRow> {
-        if (library == null) {
-            return emptyList()
-        }
-        return builder.build(library, lineup)
-    }
+    private fun buildRows(overview: ChannelOverview?): List<StartRow> = overview?.let(builder::build).orEmpty()
 
     private fun showRows(rows: List<StartRow>) {
         if (rows.isEmpty()) {

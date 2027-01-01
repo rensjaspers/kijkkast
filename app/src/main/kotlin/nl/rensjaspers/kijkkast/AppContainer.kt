@@ -4,7 +4,9 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import nl.rensjaspers.kijkkast.data.ChannelOverviewRepository
 import nl.rensjaspers.kijkkast.data.ChannelRepository
+import nl.rensjaspers.kijkkast.data.FrameFiles
 import nl.rensjaspers.kijkkast.data.ImageCaches
 import nl.rensjaspers.kijkkast.data.JellyfinConnection
 import nl.rensjaspers.kijkkast.data.LibraryGateway
@@ -13,11 +15,13 @@ import nl.rensjaspers.kijkkast.data.LineupService
 import nl.rensjaspers.kijkkast.data.PlaybackGateway
 import nl.rensjaspers.kijkkast.data.PlaybackInfoReader
 import nl.rensjaspers.kijkkast.data.PreferencesGateway
+import nl.rensjaspers.kijkkast.data.ScheduleSaver
 import nl.rensjaspers.kijkkast.data.SessionStore
 import nl.rensjaspers.kijkkast.data.SessionWork
 import nl.rensjaspers.kijkkast.data.SettingsStore
 import nl.rensjaspers.kijkkast.data.VideoFrameReader
 import nl.rensjaspers.kijkkast.playback.DeviceProfileFactory
+import nl.rensjaspers.kijkkast.playback.PlayerPool
 import nl.rensjaspers.kijkkast.playback.ProgressReporter
 import nl.rensjaspers.kijkkast.playback.QueueFactory
 import org.jellyfin.sdk.createJellyfin
@@ -34,12 +38,15 @@ class AppContainer(val context: Context) {
     val connection = JellyfinConnection(createClient(), sessionStore, applicationScope)
     val sessionWork = SessionWork(applicationScope)
     val libraryGateway = LibraryGateway(connection)
-    val videoFrames = VideoFrameReader(File(context.cacheDir, "frames"), connection)
+    val videoFrames = VideoFrameReader(FrameFiles(File(context.cacheDir, "frames")), connection)
     val imageCaches = ImageCaches(context, videoFrames)
     val library = LibraryRepository(libraryGateway)
     val queues = QueueFactory(library, random)
-    val playbackGateway = PlaybackGateway(connection, PlaybackInfoReader(connection), DeviceProfileFactory().create())
+    val players = PlayerPool(context)
+    val playbackGateway = PlaybackGateway(connection, PlaybackInfoReader(connection), DeviceProfileFactory()::create)
     val channels = ChannelRepository(PreferencesGateway(connection), ::readDefaultLineup)
+    val overviews = ChannelOverviewRepository(library, channels, applicationScope)
+    val schedules = ScheduleSaver(channels, sessionWork)
     val lineups = LineupService(channels, sessionWork)
     val reporter = ProgressReporter(sessionWork, playbackGateway, library)
 

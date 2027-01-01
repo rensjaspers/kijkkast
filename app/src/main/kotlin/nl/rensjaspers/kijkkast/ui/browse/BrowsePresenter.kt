@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nl.rensjaspers.kijkkast.data.LibraryRepository
@@ -45,7 +46,7 @@ class BrowsePresenter(
 
     init {
         scope.launch {
-            combine(repository.library, settings.settings, ::Pair).collect { (library, current) -> showLibrary(library, current) }
+            combine(repository.library, settings.settings.distinctUntilChangedBy { it.viewMode to it.sortOrder }, ::Pair).collect { (library, current) -> showLibrary(library, current) }
         }
     }
 

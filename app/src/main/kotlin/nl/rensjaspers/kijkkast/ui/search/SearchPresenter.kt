@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nl.rensjaspers.kijkkast.data.LibraryRepository
@@ -154,15 +155,22 @@ class SearchPresenter(
     }
 
     private suspend fun updateResults() {
-        val searchers = repository.library.map { library -> library?.let { it to LibrarySearcher(it) } }
+        val searchers = repository.library.runningFold(null, ::advance)
         val queries = state.map { it.pad.text }.distinctUntilChanged().debounce(TYPING_PAUSE_MS)
         combine(searchers, queries) { searcher, query -> searcher?.let { search(it.first, it.second, query) } }
             .flowOn(Dispatchers.Default)
             .collectLatest(::showResults)
     }
 
+    private fun advance(previous: Pair<Library, LibrarySearcher>?, library: Library?): Pair<Library, LibrarySearcher>? {
+        if (library == null) {
+            return null
+        }
+        return library to (previous?.second?.takeIf { it.structure === library.structure } ?: LibrarySearcher(library))
+    }
+
     private fun search(library: Library, searcher: LibrarySearcher, query: String): List<SearchResult> {
-        return searcher.search(query).map { item ->
+        return searcher.search(query).mapNotNull { library.find(it.id) }.map { item ->
             SearchResult(item, library.findArtwork(item), library.listAncestors(item.id).joinToString(" › ") { it.name })
         }
     }

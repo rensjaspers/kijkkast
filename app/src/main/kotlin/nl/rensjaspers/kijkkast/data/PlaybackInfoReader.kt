@@ -1,6 +1,5 @@
 package nl.rensjaspers.kijkkast.data
 
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.api.client.HttpMethod
 import org.jellyfin.sdk.api.client.exception.InvalidContentException
@@ -22,7 +21,7 @@ class PlaybackInfoReader(private val connection: JellyfinConnection) {
     private fun decode(body: String): PlaybackInfo {
         try {
             return json.decodeFromString(body)
-        } catch (error: SerializationException) {
+        } catch (error: IllegalArgumentException) {
             throw InvalidContentException("Unreadable playback info", error)
         }
     }

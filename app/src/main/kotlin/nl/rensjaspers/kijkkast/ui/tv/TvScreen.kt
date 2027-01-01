@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +39,7 @@ import nl.rensjaspers.kijkkast.playback.PlaybackProblem
 import nl.rensjaspers.kijkkast.playback.PlayerState
 import nl.rensjaspers.kijkkast.ui.components.Artwork
 import nl.rensjaspers.kijkkast.ui.components.FocusColors
+import nl.rensjaspers.kijkkast.ui.components.FollowSelection
 import nl.rensjaspers.kijkkast.ui.components.KeyHint
 import nl.rensjaspers.kijkkast.ui.components.MenuOverlay
 import nl.rensjaspers.kijkkast.ui.player.BufferingSign
@@ -50,6 +50,8 @@ import nl.rensjaspers.kijkkast.ui.theme.Palette
 import nl.rensjaspers.kijkkast.ui.theme.Spacing
 import nl.rensjaspers.kijkkast.ui.theme.TextStyles
 
+private val panelFade = Brush.verticalGradient(listOf(Color.Transparent, Palette.scrim, Palette.background))
+
 @Composable
 fun TvScreen(presenter: TvPresenter) {
     val state by presenter.playback.state.collectAsStateWithLifecycle()
@@ -57,7 +59,7 @@ fun TvScreen(presenter: TvPresenter) {
     val problem by presenter.playback.problem.collectAsStateWithLifecycle()
     val view by presenter.view.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
-        VideoSurface(presenter.playback.player, state.aspectRatio)
+        VideoSurface(presenter.playback.player, state.aspectRatio, isWatching = !state.isPaused && problem == null && view.channels.isNotEmpty())
         TvPicture(state, problem)
         now?.let { Banner(it, state.isPaused, problem == null && (view.isBannerVisible || !state.isPictureShown)) }
         NumberEntry(view.numberEntry)
@@ -94,7 +96,7 @@ private fun TvCurtain(isPaused: Boolean) {
 private fun TvProblem(problem: PlaybackProblem) {
     when (problem) {
         PlaybackProblem.SERVER_UNREACHABLE -> ProblemMessage("Jellyfin is niet bereikbaar", "OK opnieuw proberen   ·   ▲▼ andere zender   ·   Terug stoppen")
-        PlaybackProblem.UNPLAYABLE -> ProblemMessage("Deze zender wil even niet", "OK volgende programma   ·   ▲▼ andere zender   ·   Terug stoppen")
+        PlaybackProblem.UNPLAYABLE -> ProblemMessage("Deze zender wil even niet", "OK opnieuw proberen   ·   ▲▼ andere zender   ·   Terug stoppen")
     }
 }
 
@@ -109,7 +111,7 @@ private fun BoxScope.NumberEntry(entry: ChannelNumberEntry?) {
 private fun BoxScope.Banner(now: NowAiring, isPaused: Boolean, isVisible: Boolean) {
     AnimatedVisibility(isVisible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
         Row(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Palette.scrim, Palette.background)))
+            Modifier.fillMaxWidth().background(panelFade)
                 .padding(horizontal = Spacing.screenHorizontal).padding(top = 70.dp, bottom = Spacing.screenVertical),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -140,7 +142,7 @@ private fun BannerText(now: NowAiring, isPaused: Boolean) {
 @Composable
 private fun BoxScope.ChannelList(channels: List<OnAirChannel>, selected: Int) {
     val list = rememberLazyListState((selected - 3).coerceAtLeast(0))
-    LaunchedEffect(selected) { list.animateScrollToItem((selected - 3).coerceAtLeast(0)) }
+    FollowSelection(list, selected - 3)
     Column(Modifier.align(Alignment.CenterStart).width(400.dp).fillMaxHeight().background(Palette.background.copy(alpha = 0.94f)).padding(start = Spacing.screenHorizontal, top = Spacing.screenVertical, end = 16.dp)) {
         Text("Zenders · ${selected + 1} van ${channels.size}", Modifier.padding(bottom = 10.dp), style = TextStyles.title, color = Palette.text)
         LazyColumn(state = list, userScrollEnabled = false) {

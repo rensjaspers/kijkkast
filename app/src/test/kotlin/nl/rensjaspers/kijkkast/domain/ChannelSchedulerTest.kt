@@ -34,7 +34,7 @@ class ChannelSchedulerTest {
     @Test
     fun `returning to a channel resumes the same episode`() {
         val started = scheduler.tuneIn(TvSchedule(), "kids", programmes)
-        val saved = scheduler.savePosition(started, "kids", 90_000)
+        val saved = savePosition(started, "kids")
         val returned = scheduler.tuneIn(saved, "kids", programmes)
         assertEquals(saved.airings["kids"], returned.airings["kids"])
     }
@@ -129,7 +129,7 @@ class ChannelSchedulerTest {
     @Test
     fun `an episode that came round again does not resume from an older airing`() {
         val onlyY = programmes.filter { it.name == "Y" }
-        val started = scheduler.savePosition(scheduler.tuneIn(TvSchedule(), "one", onlyY), "one", 90_000)
+        val started = savePosition(scheduler.tuneIn(TvSchedule(), "one", onlyY), "one")
         val roundTrip = scheduler.advance(scheduler.tuneIn(started, "two", onlyY), "two", onlyY)
         val returned = scheduler.tuneIn(roundTrip, "one", onlyY).airings.getValue("one")
         assertEquals("Y 2" to 0L, returned.videoId to returned.positionMs)
@@ -137,7 +137,7 @@ class ChannelSchedulerTest {
 
     @Test
     fun `a skipped programme does not come back when its successor never started`() {
-        val skipped = scheduler.finish(scheduler.tuneIn(TvSchedule(), "kids", programmes), "kids")
+        val skipped = finish(scheduler.tuneIn(TvSchedule(), "kids", programmes), "kids")
         val announced = skipped.airings.getValue("kids").nextProgrammePath
         assertEquals(announced, scheduler.tuneIn(skipped, "kids", programmes).airings.getValue("kids").programmePath)
     }
@@ -149,7 +149,69 @@ class ChannelSchedulerTest {
         val y = withY.single { it.name == "Y" }.path
         val started = scheduler.tuneIn(TvSchedule(), "one", onlyX)
         assertEquals(y, scheduler.tuneIn(started, "one", withY).airings.getValue("one").nextProgrammePath)
-        assertEquals(y, scheduler.tuneIn(scheduler.finish(started, "one"), "one", withY).airings.getValue("one").programmePath)
+        assertEquals(y, scheduler.tuneIn(finish(started, "one"), "one", withY).airings.getValue("one").programmePath)
+    }
+
+    @Test
+    fun `a television that stayed behind does not turn back the channel`() {
+        val onlyX = programmes.filter { it.name == "X" }
+        val base = scheduler.tuneIn(TvSchedule(), "one", onlyX)
+        val ahead = savePosition(scheduler.advance(base, "one", onlyX), "one")
+        listOf(savePosition(base, "one"), finish(base, "one")).forEach { behind ->
+            val merged = behind.rebase(base, ahead)
+            assertEquals(ahead.airings, merged.airings)
+            assertEquals(ahead.airings["one"], scheduler.tuneIn(merged, "one", onlyX).airings["one"])
+        }
+    }
+
+    @Test
+    fun `an episode finished on one television stays finished`() {
+        val base = scheduler.tuneIn(TvSchedule(), "kids", programmes)
+        val finished = finish(base, "kids")
+        val behind = savePosition(base, "kids")
+        assertEquals(true, behind.rebase(base, finished).airings["kids"]?.isFinished)
+        assertEquals(true, finished.rebase(base, behind).airings["kids"]?.isFinished)
+    }
+
+    @Test
+    fun `the furthest position of the same episode is kept`() {
+        val base = scheduler.tuneIn(TvSchedule(), "kids", programmes)
+        val slow = scheduler.savePosition(base, "kids", base.airings.getValue("kids"), 15_000)
+        val fast = savePosition(base, "kids")
+        assertEquals(fast.airings, slow.rebase(base, fast).airings)
+        assertEquals(fast.airings, fast.rebase(base, slow).airings)
+    }
+
+    @Test
+    fun `saving a position keeps the channel another television chose`() {
+        val base = scheduler.tuneIn(TvSchedule(), "kids", programmes)
+        val elsewhere = scheduler.tuneIn(base, "two", programmes)
+        assertEquals("two", savePosition(base, "kids").rebase(base, elsewhere).lastChannelId)
+    }
+
+    @Test
+    fun `a television that went on further keeps its own episode`() {
+        val onlyX = programmes.filter { it.name == "X" }
+        val base = scheduler.tuneIn(TvSchedule(), "one", onlyX)
+        val stored = scheduler.advance(base, "one", onlyX)
+        val further = savePosition(scheduler.advance(stored, "one", onlyX), "one")
+        assertEquals(further.airings, further.rebase(base, stored).airings)
+    }
+
+    @Test
+    fun `the position of an earlier airing of the same video is ignored`() {
+        val started = scheduler.tuneIn(TvSchedule(), "kids", programmes)
+        val earlier = started.airings.getValue("kids").copy(airingNumber = 0)
+        assertEquals(started, scheduler.savePosition(started, "kids", earlier, 90_000))
+        assertEquals(started, scheduler.finish(started, "kids", earlier))
+    }
+
+    private fun savePosition(schedule: TvSchedule, channelId: String): TvSchedule {
+        return scheduler.savePosition(schedule, channelId, schedule.airings.getValue(channelId), 90_000)
+    }
+
+    private fun finish(schedule: TvSchedule, channelId: String): TvSchedule {
+        return scheduler.finish(schedule, channelId, schedule.airings.getValue(channelId))
     }
 
     private fun keepEpisodes(programme: Programme, episodes: List<MediaItem>): Programme = programme.copy(episodes = episodes, allEpisodes = episodes)

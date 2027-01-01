@@ -46,16 +46,17 @@ data class ShellState(
 
 class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Boolean) : ViewModel(), Navigator, SettingsActions {
     private val mutableState = MutableStateFlow(ShellState())
+    private val isInForeground = MutableStateFlow(false)
     private val mutableEvents = MutableSharedFlow<ShellEvent>(extraBufferCapacity = 1)
     private val playback = PlaybackFactory(container, viewModelScope, this)
-    private val loader = LibraryLoader(container.library, container.channels, container.lineups, viewModelScope, mutableState, ::showLoadedContent)
+    private val loader = LibraryLoader(container.library, container.channels, container.lineups, container.overviews, viewModelScope, mutableState, ::showLoadedContent)
     private val pinGate = PinGate(container.settings, mutableState)
     private val exitGuard = ExitGuard(viewModelScope, mutableState) { mutableEvents.tryEmit(ShellEvent.CLOSE_APP) }
     private val actions = ItemActions(container.library, container.queues, this)
     private var tabBeforeFolders = Tab.START
     val state: StateFlow<ShellState> = mutableState.asStateFlow()
     val events: SharedFlow<ShellEvent> = mutableEvents.asSharedFlow()
-    val start = StartPresenter(viewModelScope, container.library, container.channels, actions, this)
+    val start = StartPresenter(viewModelScope, container.overviews, actions, this)
     val browse = BrowsePresenter(viewModelScope, container.library, container.settings, actions, this)
     val search = SearchPresenter(viewModelScope, container.library, actions, this, isVoiceAvailable) { mutableEvents.tryEmit(ShellEvent.START_VOICE_INPUT) }
     val settings = SettingsPresenter(viewModelScope, container.settings, this, this)
@@ -85,9 +86,13 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
         }
     }
 
-    fun handleForeground() = loader.refreshIfOld()
+    fun handleForeground() {
+        isInForeground.value = true
+        loader.refreshIfOld()
+    }
 
     fun handleBackground() {
+        isInForeground.value = false
         if (state.value.player != null || state.value.tv != null) {
             closePlayback()
         }
@@ -140,7 +145,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
 
     override fun openChannelSettings() {
         closePlayback()
-        val editor = ChannelEditorPresenter(viewModelScope, container.library, container.channels, container.lineups, ::closeChannelEditor)
+        val editor = ChannelEditorPresenter(viewModelScope, container.overviews, container.lineups, ::closeChannelEditor)
         mutableState.update { it.copy(tab = Tab.SETTINGS, focusedTab = null, channelEditor = editor) }
     }
 
@@ -164,7 +169,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
         }
         viewModelScope.launch { container.imageCaches.clear() }
         val serverUrl = container.sessionStore.loadServerUrl() ?: BuildConfig.DEFAULT_SERVER_URL
-        mutableState.value = ShellState(login = LoginPresenter(viewModelScope, container.connection, serverUrl))
+        mutableState.value = ShellState(login = LoginPresenter(viewModelScope, container.connection, isInForeground, serverUrl))
     }
 
     private fun endSessionWork() {
@@ -251,10 +256,10 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     private fun findEntryFocus(tab: Tab): Tab? = tab.takeIf(::isWithoutItems)
 
     fun isWithoutItems(tab: Tab): Boolean {
-        val library = container.library.library.value
+        val shown = container.overviews.overview.value?.library
         return when (tab) {
-            Tab.START, Tab.TV -> library == null || library.topLevel.isEmpty()
-            Tab.FOLDERS -> library == null
+            Tab.START, Tab.TV -> shown == null || shown.topLevel.isEmpty()
+            Tab.FOLDERS -> container.library.library.value == null
             else -> false
         }
     }

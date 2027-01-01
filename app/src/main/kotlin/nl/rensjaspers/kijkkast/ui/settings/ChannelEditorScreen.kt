@@ -21,7 +21,6 @@ import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -34,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import nl.rensjaspers.kijkkast.domain.Channel
+import nl.rensjaspers.kijkkast.ui.components.FollowSelection
 import nl.rensjaspers.kijkkast.ui.components.Artwork
 import nl.rensjaspers.kijkkast.ui.components.KeyHint
 import nl.rensjaspers.kijkkast.ui.components.MenuOverlay
@@ -82,7 +82,7 @@ private fun EditorTitle(state: ChannelEditorState) {
 @Composable
 private fun Channels(state: ChannelEditorState) {
     val list = rememberLazyListState()
-    LaunchedEffect(state.channelIndex) { list.animateScrollToItem((state.channelIndex - 3).coerceAtLeast(0)) }
+    FollowSelection(list, state.channelIndex - 3)
     LazyColumn(Modifier.width(260.dp), state = list, userScrollEnabled = false, contentPadding = PaddingValues(bottom = 16.dp)) {
         itemsIndexed(state.channels, key = { _, channel -> channel.id }) { index, channel ->
             EditorRow(ChannelEditorScreenLook.describe(channel, state.numbers[channel.id]), ChannelEditorScreenLook.findFill(state, index == state.channelIndex), index == state.channelIndex && state.choiceIndex == null)
@@ -102,7 +102,7 @@ private fun EditorRow(label: String, fill: Color, isFocused: Boolean) {
 @Composable
 private fun Choices(state: ChannelEditorState) {
     val list = rememberLazyListState()
-    LaunchedEffect(state.choiceIndex) { list.animateScrollToItem(((state.choiceIndex ?: 0) - 2).coerceAtLeast(0)) }
+    FollowSelection(list, (state.choiceIndex ?: 0) - 2)
     LazyColumn(Modifier.fillMaxWidth(), state = list, userScrollEnabled = false, contentPadding = PaddingValues(bottom = 16.dp)) {
         itemsIndexed(state.choices, key = { _, choice -> choice.programme.path }) { index, choice -> ChoiceRow(choice, index == state.choiceIndex) }
     }

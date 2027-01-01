@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nl.rensjaspers.kijkkast.data.JellyfinConnection
@@ -18,7 +19,12 @@ enum class LoginError { SERVER_UNREACHABLE, WRONG_PASSWORD, CODE_EXPIRED, INVALI
 
 data class LoginState(val serverUrl: String, val code: String? = null, val isBusy: Boolean = false, val error: LoginError? = null)
 
-class LoginPresenter(private val scope: CoroutineScope, private val connection: JellyfinConnection, initialServerUrl: String) {
+class LoginPresenter(
+    private val scope: CoroutineScope,
+    private val connection: JellyfinConnection,
+    private val isInForeground: StateFlow<Boolean>,
+    initialServerUrl: String,
+) {
     private val urls = ServerUrlParser()
     private val mutableState = MutableStateFlow(LoginState(initialServerUrl))
     private var attempt: Job? = null
@@ -60,9 +66,10 @@ class LoginPresenter(private val scope: CoroutineScope, private val connection: 
     }
 
     private suspend fun awaitApproval(ticket: QuickConnectTicket) {
-        while (!connection.finishQuickConnect(ticket)) {
+        do {
             delay(POLL_INTERVAL_MS)
-        }
+            isInForeground.first { it }
+        } while (!connection.finishQuickConnect(ticket))
     }
 
     private fun findError(error: ApiClientException, state: LoginState): LoginError = when {

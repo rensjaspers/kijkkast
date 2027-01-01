@@ -3,6 +3,7 @@ package nl.rensjaspers.kijkkast.domain
 import java.text.Normalizer
 
 class LibrarySearcher(private val library: Library) {
+    val structure: Any get() = library.structure
     private val entries = (library.folders + library.videos).map(::createEntry)
 
     fun search(query: String, limit: Int = RESULT_LIMIT): List<MediaItem> {

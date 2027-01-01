@@ -6,7 +6,6 @@ import kotlinx.coroutines.job
 import nl.rensjaspers.kijkkast.AppContainer
 import nl.rensjaspers.kijkkast.domain.ChannelScheduler
 import nl.rensjaspers.kijkkast.domain.PlaybackQueue
-import nl.rensjaspers.kijkkast.domain.ProgrammeGuide
 import nl.rensjaspers.kijkkast.playback.ChannelGuide
 import nl.rensjaspers.kijkkast.playback.ChannelPlayback
 import nl.rensjaspers.kijkkast.playback.QueuePlayback
@@ -20,15 +19,15 @@ class PlaybackFactory(private val container: AppContainer, private val parentSco
     }
 
     fun createTv(): TvPresenter? {
-        val lineup = container.channels.data.value?.lineup ?: return null
-        val library = container.library.library.value ?: return null
-        val guide = ChannelGuide(container.channels, ProgrammeGuide(library, lineup.groups), ChannelScheduler(container.random))
+        val overview = container.overviews.overview.value?.takeIf { container.library.library.value != null } ?: return null
+        val guide = ChannelGuide(container.channels, overview, ChannelScheduler(container.random))
         val scope = createScope()
         return TvPresenter(scope, guide, createChannelPlayback(scope, guide), container.lineups, navigator)
     }
 
     private fun createQueuePlayback(scope: CoroutineScope, queue: PlaybackQueue): QueuePlayback = QueuePlayback(
         container.context,
+        container.players,
         scope,
         container.playbackGateway,
         container.reporter,
@@ -40,10 +39,10 @@ class PlaybackFactory(private val container: AppContainer, private val parentSco
 
     private fun createChannelPlayback(scope: CoroutineScope, guide: ChannelGuide): ChannelPlayback = ChannelPlayback(
         container.context,
+        container.players,
         scope,
-        container.sessionWork,
         container.playbackGateway,
-        container.channels,
+        container.schedules,
         guide,
         container.settings,
     )

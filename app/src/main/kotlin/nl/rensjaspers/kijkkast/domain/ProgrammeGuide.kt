@@ -15,7 +15,7 @@ class ProgrammeGuide(private val library: Library, private val groups: List<Stri
     }
 
     fun includes(channel: Channel, programme: Programme): Boolean {
-        return isSelected(channel, programme) && limitLength(channel, programme).episodes.isNotEmpty()
+        return isSelected(channel, programme) && programme.episodes.any { isShortEnough(channel, programme, it) }
     }
 
     private fun isSelected(channel: Channel, programme: Programme): Boolean {
@@ -59,11 +59,15 @@ class ProgrammeGuide(private val library: Library, private val groups: List<Stri
     }
 
     private fun limitLength(channel: Channel, programme: Programme): Programme {
-        val maxMinutes = channel.maxEpisodeMinutes
-        if (maxMinutes == null || programme.path in channel.chosen) {
+        if (programme.episodes.all { isShortEnough(channel, programme, it) }) {
             return programme
         }
-        return programme.copy(episodes = programme.episodes.filter { it.runtimeMs <= maxMinutes * MINUTE_MS })
+        return programme.copy(episodes = programme.episodes.filter { isShortEnough(channel, programme, it) })
+    }
+
+    private fun isShortEnough(channel: Channel, programme: Programme, episode: MediaItem): Boolean {
+        val maxMinutes = channel.maxEpisodeMinutes ?: return true
+        return episode.runtimeMs <= maxMinutes * MINUTE_MS || programme.path in channel.chosen
     }
 
     private fun isWithin(path: String, source: String): Boolean {

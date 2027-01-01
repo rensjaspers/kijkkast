@@ -9,7 +9,42 @@ data class TvSchedule(
     val airings: Map<String, Airing> = emptyMap(),
     val history: Map<String, List<String>> = emptyMap(),
     val lastChannelId: String? = null,
-)
+) {
+    fun rebase(base: TvSchedule, onto: TvSchedule): TvSchedule = copy(
+        cursors = onto.cursors + cursors.filter { (path, cursor) -> isNewer(cursor, base.cursors[path], onto.cursors[path]) },
+        airings = onto.airings,
+        history = onto.history + history.filter { (channelId, paths) -> paths != base.history[channelId] },
+        lastChannelId = lastChannelId.takeIf { it != base.lastChannelId } ?: onto.lastChannelId,
+    ).keepOwnAirings(this, base)
+
+    fun isLatestEpisode(airing: Airing): Boolean {
+        val cursor = cursors[airing.programmePath]
+        return cursor?.videoId == airing.videoId && cursor.airingNumber == airing.airingNumber
+    }
+
+    private fun keepOwnAirings(own: TvSchedule, base: TvSchedule): TvSchedule {
+        return copy(airings = airings + own.airings.filter { (channelId, airing) -> isAhead(airing, base.airings[channelId], airings[channelId]) })
+    }
+
+    private fun isAhead(changed: Airing, base: Airing?, stored: Airing?): Boolean {
+        if (stored != null && stored.isFurtherThan(changed)) {
+            return false
+        }
+        if (stored == null || stored.hasSameEpisode(base)) {
+            return changed != base
+        }
+        return !changed.hasSameEpisode(base) && isLatestEpisode(changed)
+    }
+
+    private fun isNewer(changed: EpisodeCursor, base: EpisodeCursor?, stored: EpisodeCursor?): Boolean {
+        return changed != base && (stored == base || stored == null || changed.airingNumber > stored.airingNumber)
+    }
+
+    fun repair(): TvSchedule = copy(
+        cursors = cursors.mapValues { (_, cursor) -> cursor.copy(index = cursor.index.coerceAtLeast(0)) },
+        airings = airings.mapValues { (_, airing) -> airing.copy(positionMs = airing.positionMs.coerceAtLeast(0)) },
+    )
+}
 
 @Serializable
 data class EpisodeCursor(val videoId: String, val index: Int, val airingNumber: Int = 0)
@@ -22,7 +57,15 @@ data class Airing(
     val nextProgrammePath: String,
     val airingNumber: Int = 0,
     val isFinished: Boolean = false,
-)
+) {
+    fun isFurtherThan(other: Airing): Boolean {
+        return hasSameEpisode(other) && (isFinished || (!other.isFinished && positionMs > other.positionMs))
+    }
+
+    fun hasSameEpisode(other: Airing?): Boolean {
+        return other != null && programmePath == other.programmePath && videoId == other.videoId && airingNumber == other.airingNumber
+    }
+}
 
 class ChannelScheduler(private val random: Random) {
     fun tuneIn(schedule: TvSchedule, channelId: String, programmes: List<Programme>): TvSchedule {
@@ -43,18 +86,21 @@ class ChannelScheduler(private val random: Random) {
         return air(schedule, channelId, programme, programmes)
     }
 
-    fun savePosition(schedule: TvSchedule, channelId: String, positionMs: Long): TvSchedule {
-        val airing = schedule.airings[channelId] ?: return schedule
-        return schedule.copy(airings = schedule.airings + (channelId to airing.copy(positionMs = positionMs)))
+    fun savePosition(schedule: TvSchedule, channelId: String, airing: Airing, positionMs: Long): TvSchedule {
+        return changeAiring(schedule, channelId, airing) { it.copy(positionMs = positionMs) }
     }
 
-    fun finish(schedule: TvSchedule, channelId: String): TvSchedule {
-        val airing = schedule.airings[channelId] ?: return schedule
-        return schedule.copy(airings = schedule.airings + (channelId to airing.copy(isFinished = true)))
+    fun finish(schedule: TvSchedule, channelId: String, airing: Airing): TvSchedule {
+        return changeAiring(schedule, channelId, airing) { it.copy(isFinished = true) }
+    }
+
+    private fun changeAiring(schedule: TvSchedule, channelId: String, airing: Airing, change: (Airing) -> Airing): TvSchedule {
+        val current = schedule.airings[channelId]?.takeIf(airing::hasSameEpisode) ?: return schedule
+        return schedule.copy(airings = schedule.airings + (channelId to change(current)))
     }
 
     private fun canContinue(schedule: TvSchedule, airing: Airing, programmes: List<Programme>): Boolean {
-        return !airing.isFinished && isLatestEpisode(schedule, airing) && isAvailable(airing, programmes)
+        return !airing.isFinished && schedule.isLatestEpisode(airing) && isAvailable(airing, programmes)
     }
 
     private fun air(schedule: TvSchedule, channelId: String, programme: Programme, programmes: List<Programme>): TvSchedule {
@@ -105,11 +151,6 @@ class ChannelScheduler(private val random: Random) {
     private fun excludeRecent(history: List<String>, programmes: List<Programme>): List<Programme> {
         val recent = history.takeLast(programmes.size / 2).toSet()
         return programmes.filter { it.path !in recent }
-    }
-
-    private fun isLatestEpisode(schedule: TvSchedule, airing: Airing): Boolean {
-        val cursor = schedule.cursors[airing.programmePath]
-        return cursor?.videoId == airing.videoId && cursor.airingNumber == airing.airingNumber
     }
 
     private fun isAvailable(airing: Airing, programmes: List<Programme>): Boolean {

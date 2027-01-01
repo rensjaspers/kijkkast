@@ -1,6 +1,8 @@
 package nl.rensjaspers.kijkkast.data
 
 import kotlinx.coroutines.test.runTest
+import nl.rensjaspers.kijkkast.domain.EpisodeCursor
+import org.jellyfin.sdk.api.client.exception.TimeoutException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,6 +54,20 @@ class ChannelRepositoryTest {
     }
 
     @Test
+    fun `impossible values are repaired and stay available as a copy`() = runTest {
+        val stored = """{"groups":["server"],"channels":[{"id":"a","name":"A","sources":[]},{"id":"a","name":"B","sources":[]},{"id":"","name":"C","sources":[]}]}"""
+        storage.values["lineup"] = stored
+        storage.values["schedule"] = """{"cursors":{"X":{"videoId":"gone","index":-4}},"airings":{"a":{"programmePath":"X","videoId":"v","positionMs":-9,"nextProgrammePath":"X"}}}"""
+        repository.refresh()
+        assertEquals(listOf("A"), repository.data.value?.lineup?.channels?.map { it.name })
+        assertEquals(0, repository.data.value?.schedule?.cursors?.get("X")?.index)
+        assertEquals(0L, repository.data.value?.schedule?.airings?.get("a")?.positionMs)
+        rename("mine")
+        repository.saveLineup()
+        assertEquals(stored, storage.values["lineup-unreadable"])
+    }
+
+    @Test
     fun `clearing leaves nothing of the previous user`() = runTest {
         repository.refresh()
         rename("mine")
@@ -59,6 +75,69 @@ class ChannelRepositoryTest {
         repository.saveLineup()
         assertNull(repository.data.value)
         assertFalse("lineup" in storage.values)
+    }
+
+    @Test
+    fun `two televisions keep each other's progress`() = runTest {
+        storage.values["schedule"] = """{"cursors":{"X":{"videoId":"x2","index":1,"airingNumber":2}}}"""
+        val other = ChannelRepository(storage) { createLineup("default") }
+        listOf(repository, other).forEach { it.refresh() }
+        other.changeSchedule { it.copy(cursors = mapOf("X" to EpisodeCursor("x5", 4, 5)), history = mapOf("b" to listOf("X"))) }
+        other.saveSchedule()
+        repository.changeSchedule { it.copy(cursors = it.cursors + ("Y" to EpisodeCursor("y1", 0, 1)), history = mapOf("a" to listOf("Y"))) }
+        repository.saveSchedule()
+        other.refresh()
+        assertHasBothProgress(repository)
+        assertHasBothProgress(other)
+    }
+
+    private fun assertHasBothProgress(television: ChannelRepository) {
+        val schedule = television.data.value?.schedule
+        assertEquals(mapOf("X" to "x5", "Y" to "y1"), schedule?.cursors?.mapValues { it.value.videoId })
+        assertEquals(setOf("a", "b"), schedule?.history?.keys)
+    }
+
+    @Test
+    fun `progress overwritten by another television at the same moment is stored again`() = runTest {
+        repository.refresh()
+        repository.changeSchedule { it.copy(cursors = mapOf("Y" to EpisodeCursor("y1", 0, 1))) }
+        storage.runAfterWriting = {
+            storage.runAfterWriting = {}
+            storage.values["schedule"] = """{"cursors":{"X":{"videoId":"x1","index":0,"airingNumber":1}}}"""
+        }
+        repository.saveSchedule()
+        repository.clear()
+        repository.refresh()
+        assertEquals(setOf("X", "Y"), repository.data.value?.schedule?.cursors?.keys)
+    }
+
+    @Test
+    fun `an edit undone while it is being saved stays undone`() = runTest {
+        storage.values["lineup"] = createLineup("original")
+        repository.refresh()
+        rename("edited")
+        storage.runAfterWriting = {
+            storage.runAfterWriting = {}
+            rename("original")
+        }
+        repeat(2) { repository.saveLineup() }
+        assertEquals("original", findGroup())
+        assertEquals(createLineup("original"), storage.values["lineup"])
+    }
+
+    @Test
+    fun `an edit undone after a save without answer stays undone`() = runTest {
+        storage.values["lineup"] = createLineup("original")
+        repository.refresh()
+        rename("edited")
+        storage.runAfterWriting = {
+            storage.runAfterWriting = {}
+            rename("original")
+            throw TimeoutException()
+        }
+        assertEquals(true, runCatching { repository.saveLineup() }.isFailure)
+        repository.saveLineup()
+        assertEquals(createLineup("original"), storage.values["lineup"])
     }
 
     private fun rename(group: String) = repository.changeLineup { it.copy(groups = listOf(group)) }
@@ -70,6 +149,7 @@ class ChannelRepositoryTest {
     private class FakeStorage : PreferencesStorage {
         val values = mutableMapOf<String, String?>()
         var runWhileLoading: () -> Unit = {}
+        var runAfterWriting: () -> Unit = {}
 
         override suspend fun load(): Map<String, String?> {
             val loaded = values.toMap()
@@ -77,8 +157,14 @@ class ChannelRepositoryTest {
             return loaded
         }
 
-        override suspend fun save(values: Map<String, String>) {
-            this.values += values
+        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>): Boolean {
+            val changed = change(values.toMap())
+            if (changed.all { (key, value) -> values[key] == value }) {
+                return false
+            }
+            values += changed
+            runAfterWriting()
+            return true
         }
     }
 }

@@ -8,24 +8,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import nl.rensjaspers.kijkkast.data.ChannelRepository
 import nl.rensjaspers.kijkkast.data.PlayableStream
 import nl.rensjaspers.kijkkast.data.PlaybackGateway
-import nl.rensjaspers.kijkkast.data.SessionWork
+import nl.rensjaspers.kijkkast.data.ScheduleSaver
 import nl.rensjaspers.kijkkast.data.SettingsStore
 import nl.rensjaspers.kijkkast.domain.OnAirChannel
-import org.jellyfin.sdk.api.client.exception.ApiClientException
 
 class ChannelPlayback(
     context: Context,
+    players: PlayerPool,
     private val scope: CoroutineScope,
-    private val work: SessionWork,
     gateway: PlaybackGateway,
-    private val repository: ChannelRepository,
+    private val schedules: ScheduleSaver,
     private val guide: ChannelGuide,
     private val settings: SettingsStore,
 ) : VideoPlaybackEvents, SkipActions {
-    private val video = VideoPlayback(context, scope, gateway, this)
+    private val video = VideoPlayback(players, scope, gateway, this)
     private val systemControls = SystemMediaControls(context, video.player, this)
     private val mutableNow = MutableStateFlow<NowAiring?>(null)
     private val mutableProblem = MutableStateFlow<PlaybackProblem?>(null)
@@ -42,31 +40,25 @@ class ChannelPlayback(
     fun tuneTo(channel: OnAirChannel) {
         failuresInRow = 0
         leaveChannel()
-        val plan = guide.planTuneIn(channel)
-        announce(plan)
-        tuning = scope.launch {
-            delay(TUNING_DELAY_MS)
-            play(plan)
-        }
+        playNewest(TUNING_DELAY_MS) { guide.planTuneIn(channel) }
     }
 
     fun airNext() {
-        val channel = now.value?.channel ?: return
-        commitPending()
-        leaveChannel()
-        guide.finish(channel)
-        persistSchedule()
-        val plan = guide.planNext(channel)
-        announce(plan)
-        play(plan)
+        val finished = now.value ?: return
+        if (isOnAir) {
+            guide.finish(finished)
+            isOnAir = false
+            schedules.save()
+        }
+        replaceAiring(finished)
     }
 
     fun retry() {
-        failuresInRow = 0
         if (problem.value == PlaybackProblem.UNPLAYABLE) {
-            airNext()
+            now.value?.channel?.let(::tuneTo)
             return
         }
+        failuresInRow = 0
         mutableProblem.value = null
         video.retry()
     }
@@ -98,10 +90,11 @@ class ChannelPlayback(
 
     override fun handleFailure(problem: PlaybackProblem) {
         failuresInRow++
+        val failed = now.value ?: return
         if (problem == PlaybackProblem.UNPLAYABLE && failuresInRow < MAX_FAILURES) {
-            airNext()
+            replaceAiring(failed)
         } else {
-            mutableProblem.value = problem
+            giveUp(problem)
         }
     }
 
@@ -110,6 +103,42 @@ class ChannelPlayback(
         positionSaves.cancel()
         systemControls.release()
         video.release()
+    }
+
+    private fun giveUp(reason: PlaybackProblem) {
+        if (reason == PlaybackProblem.UNPLAYABLE) {
+            pending = null
+        }
+        mutableProblem.value = reason
+    }
+
+    private fun replaceAiring(current: NowAiring) {
+        val unseen = pending
+        leaveChannel()
+        if (unseen == null) {
+            playNewest(0) { guide.planNext(current, null) }
+            return
+        }
+        val plan = guide.planNext(current, unseen)
+        announce(plan)
+        play(plan)
+    }
+
+    private fun playNewest(settlingMs: Long, createPlan: () -> AiringPlan) {
+        val plan = createPlan()
+        announce(plan)
+        tuning = scope.launch {
+            delay(settlingMs)
+            schedules.synchronize()
+            play(findNewest(plan, createPlan))
+        }
+    }
+
+    private fun findNewest(plan: AiringPlan, createPlan: () -> AiringPlan): AiringPlan {
+        if (guide.isUpToDate(plan)) {
+            return plan
+        }
+        return createPlan().also(::announce)
     }
 
     private fun leaveChannel() {
@@ -133,14 +162,14 @@ class ChannelPlayback(
     private fun commitPending() {
         pending?.let(guide::commit) ?: return
         pending = null
-        persistSchedule()
+        schedules.save()
     }
 
     private fun savePosition() {
-        val channel = now.value?.channel ?: return
+        val current = now.value ?: return
         if (isOnAir) {
-            guide.savePosition(channel, video.positionMs)
-            persistSchedule()
+            guide.savePosition(current, video.positionMs)
+            schedules.save()
         }
     }
 
@@ -153,16 +182,8 @@ class ChannelPlayback(
         }
     }
 
-    private fun persistSchedule() = work.launch {
-        try {
-            repository.saveSchedule()
-        } catch (_: ApiClientException) {
-            return@launch
-        }
-    }
-
     private companion object {
-        const val TUNING_DELAY_MS = 350L
+        const val TUNING_DELAY_MS = 300L
         const val SAVE_INTERVAL_MS = 15_000L
         const val MAX_FAILURES = 4
     }

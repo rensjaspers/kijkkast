@@ -16,6 +16,7 @@ import kotlin.random.Random
 
 class QueuePlayback(
     context: Context,
+    players: PlayerPool,
     private val scope: CoroutineScope,
     gateway: PlaybackGateway,
     reporter: ProgressReporter,
@@ -24,7 +25,7 @@ class QueuePlayback(
     initialQueue: PlaybackQueue,
     private val finishPlayback: () -> Unit,
 ) : VideoPlaybackEvents, SkipActions {
-    private val video = VideoPlayback(context, scope, gateway, this)
+    private val video = VideoPlayback(players, scope, gateway, this)
     private val report = PlaybackReport(scope, reporter, { video.positionMs }, { state.value.isPaused })
     private val systemControls = SystemMediaControls(context, video.player, this)
     private val mutableQueue = MutableStateFlow(initialQueue)
@@ -33,6 +34,7 @@ class QueuePlayback(
     private var failuresInRow = 0
     val player get() = video.player
     val state: StateFlow<PlayerState> = video.state
+    val position: StateFlow<Long> = video.position
     val queue: StateFlow<PlaybackQueue> = mutableQueue.asStateFlow()
     val problem: StateFlow<PlaybackProblem?> = mutableProblem.asStateFlow()
 

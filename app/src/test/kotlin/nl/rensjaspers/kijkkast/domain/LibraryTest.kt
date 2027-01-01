@@ -2,6 +2,8 @@ package nl.rensjaspers.kijkkast.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class LibraryTest {
@@ -97,4 +99,49 @@ class LibraryTest {
         assertEquals("Krab", results.first().name)
         assertEquals(listOf("Krab 2"), LibrarySearcher(library).search("2 kids krab").map { it.name })
     }
+
+    @Test
+    fun `folders that contain each other are left out`() {
+        val items = listOf(
+            MediaItem("a", "b", "a", "a", isFolder = true),
+            MediaItem("b", "a", "b", "b", isFolder = true),
+            MediaItem("lost", "a", "lost", "lost", isFolder = false, hasDownloadedImage = true),
+            MediaItem("v", null, "v", "v", isFolder = false),
+        )
+        assertEquals(listOf("v"), Library(items).videos.map { it.id })
+    }
+
+    @Test
+    fun `the structure stays the same while watching`() {
+        val library = LibraryFixture().addVideos(null, "A", "B").build()
+        val watched = library.copyWithWatchState("A", WatchState(positionMs = 5))
+        assertSame(library.structure, watched.structure)
+        assertEquals(5L, watched.find("A")?.watch?.positionMs)
+        assertFalse(watched.hasSameItems(library.videos))
+    }
+
+    @Test
+    fun `a changed watch state gives the same library as loading everything again`() {
+        val items = listOf(
+            MediaItem("films", null, "Films", "films", isFolder = true),
+            MediaItem("single", "films", "Vos", "vos", isFolder = true),
+            MediaItem("inside", "single", "vos-1080p", "vos", isFolder = false),
+            MediaItem("series", "films", "Krab", "krab", isFolder = true),
+            MediaItem("s1", "series", "1", "1", isFolder = false),
+            MediaItem("loose", null, "Los", "los", isFolder = false),
+        )
+        val watch = WatchState(positionMs = 5)
+        listOf("inside", "s1", "loose").forEach { id ->
+            val expected = Library(items.map { item -> if (item.id == id) item.copy(watch = watch) else item })
+            assertEquals(describe(expected), describe(Library(items).copyWithWatchState(id, watch)))
+        }
+    }
+
+    private fun describe(library: Library) = listOf(
+        library.topLevel,
+        library.videos,
+        library.folders,
+        library.folders.map { library.listChildren(it.id) to library.listVideosUnder(it) },
+        library.videos.map { library.find(it.id) to library.findVideoInsideFolder(it) },
+    )
 }

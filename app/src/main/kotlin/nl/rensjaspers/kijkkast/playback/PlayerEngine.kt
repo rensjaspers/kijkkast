@@ -1,8 +1,5 @@
 package nl.rensjaspers.kijkkast.playback
 
-import android.content.Context
-import androidx.annotation.OptIn
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -10,7 +7,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,7 +19,6 @@ import kotlinx.coroutines.launch
 import nl.rensjaspers.kijkkast.data.PlayableStream
 
 data class PlayerState(
-    val positionMs: Long = 0,
     val durationMs: Long = 0,
     val isPlaying: Boolean = false,
     val isPaused: Boolean = false,
@@ -41,19 +36,18 @@ enum class PlaybackProblem { SERVER_UNREACHABLE, UNPLAYABLE }
 interface PlayerEvents {
     fun handlePictureShown()
     fun handleEnded()
+    fun handleSessionRejected()
     fun handleFailure(problem: PlaybackProblem)
 }
 
-@OptIn(UnstableApi::class)
-class PlayerEngine(context: Context, scope: CoroutineScope, private val events: PlayerEvents) : Player.Listener {
-    val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setAudioAttributes(AUDIO_ATTRIBUTES, true)
-        .setHandleAudioBecomingNoisy(true)
-        .build()
+class PlayerEngine(private val players: PlayerPool, scope: CoroutineScope, private val events: PlayerEvents) : Player.Listener {
+    val player: ExoPlayer = players.create()
     private val problems = ProblemClassifier()
     private val mutableState = MutableStateFlow(PlayerState())
+    private val mutablePosition = MutableStateFlow(0L)
     private val positionUpdates: Job = scope.launch { trackPosition() }
     val state: StateFlow<PlayerState> = mutableState.asStateFlow()
+    val position: StateFlow<Long> = mutablePosition.asStateFlow()
 
     init {
         player.addListener(this)
@@ -68,6 +62,7 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
     fun showLoading() {
         player.stop()
         player.clearMediaItems()
+        mutablePosition.value = 0
         mutableState.value = PlayerState(isPaused = !player.playWhenReady)
     }
 
@@ -88,7 +83,8 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
 
     fun release() {
         positionUpdates.cancel()
-        player.release()
+        player.removeListener(this)
+        players.releaseAfterScreen(player)
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -109,7 +105,13 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = publishState()
 
-    override fun onPlayerError(error: PlaybackException) = events.handleFailure(problems.classify(error))
+    override fun onPlayerError(error: PlaybackException) {
+        if (problems.isSessionRejected(error)) {
+            events.handleSessionRejected()
+        } else {
+            events.handleFailure(problems.classify(error))
+        }
+    }
 
     override fun onVideoSizeChanged(videoSize: VideoSize) {
         if (videoSize.height > 0) {
@@ -119,6 +121,9 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
     }
 
     private fun announcePicture() {
+        if (player.mediaItemCount == 0) {
+            return
+        }
         mutableState.update { it.copy(isPictureShown = true) }
         events.handlePictureShown()
     }
@@ -132,14 +137,16 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
         }
     }
 
-    private fun publishState() = mutableState.update {
-        it.copy(
-            positionMs = player.currentPosition,
-            durationMs = player.duration.coerceAtLeast(0),
-            isPlaying = player.isPlaying,
-            isPaused = !player.playWhenReady,
-            isBuffering = player.playbackState in LOADING_STATES,
-        )
+    private fun publishState() {
+        mutablePosition.value = player.currentPosition
+        mutableState.update {
+            it.copy(
+                durationMs = player.duration.coerceAtLeast(0),
+                isPlaying = player.isPlaying,
+                isPaused = !player.playWhenReady,
+                isBuffering = player.playbackState in LOADING_STATES,
+            )
+        }
     }
 
     private fun createMediaItem(stream: PlayableStream, title: String): MediaItem {
@@ -156,9 +163,5 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
         const val POSITION_INTERVAL_MS = 250L
         const val END_MARGIN_MS = 500L
         val LOADING_STATES = setOf(Player.STATE_IDLE, Player.STATE_BUFFERING)
-        val AUDIO_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
     }
 }

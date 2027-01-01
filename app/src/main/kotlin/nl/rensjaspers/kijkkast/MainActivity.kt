@@ -1,8 +1,10 @@
 package nl.rensjaspers.kijkkast
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,8 +53,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handleEvent(event: ShellEvent) {
         when (event) {
-            ShellEvent.START_VOICE_INPUT -> voiceInput.launch(createVoiceIntent())
+            ShellEvent.START_VOICE_INPUT -> startVoiceInput()
             ShellEvent.CLOSE_APP -> finish()
+        }
+    }
+
+    private fun startVoiceInput() {
+        try {
+            voiceInput.launch(createVoiceIntent())
+        } catch (_: ActivityNotFoundException) {
+            Log.w("Kijkkast", "Voice input is no longer available")
         }
     }
 

@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
 import nl.rensjaspers.kijkkast.domain.Lineup
 import nl.rensjaspers.kijkkast.domain.TvSchedule
 
@@ -13,12 +12,13 @@ data class ChannelData(val lineup: Lineup, val schedule: TvSchedule)
 
 interface PreferencesStorage {
     suspend fun load(): Map<String, String?>
-    suspend fun save(values: Map<String, String>)
+    suspend fun update(change: (stored: Map<String, String?>) -> Map<String, String>): Boolean
 }
 
-class ChannelRepository(private val storage: PreferencesStorage, private val readDefaultLineup: () -> String) {
-    private val lineup = StoredPreference("lineup", Lineup.serializer(), ::createDefaultLineup)
-    private val schedule = StoredPreference("schedule", TvSchedule.serializer(), ::TvSchedule)
+class ChannelRepository(private val storage: PreferencesStorage, readDefaultLineup: () -> String) {
+    private val lineupRules = LineupRules(readDefaultLineup)
+    private val lineup = StoredPreference("lineup", Lineup.serializer(), lineupRules)
+    private val schedule = StoredPreference("schedule", TvSchedule.serializer(), ScheduleRules())
     private val requests = Mutex()
     private val mutableData = MutableStateFlow<ChannelData?>(null)
     val data: StateFlow<ChannelData?> = mutableData.asStateFlow()
@@ -42,11 +42,19 @@ class ChannelRepository(private val storage: PreferencesStorage, private val rea
         publish()
     }
 
-    fun restoreDefaultLineup() = changeLineup { createDefaultLineup() }
+    fun restoreDefaultLineup() = changeLineup { lineupRules.createDefault() }
 
     suspend fun saveLineup() = save(lineup)
 
     suspend fun saveSchedule() = save(schedule)
+
+    suspend fun synchronizeSchedule() {
+        if (schedule.hasUnsavedChanges) {
+            saveSchedule()
+        } else {
+            refresh()
+        }
+    }
 
     fun clear() {
         lineup.clear()
@@ -54,12 +62,25 @@ class ChannelRepository(private val storage: PreferencesStorage, private val rea
         publish()
     }
 
-    private suspend fun save(preference: StoredPreference<*>) = requests.withLock {
-        if (preference.hasUnsavedChanges) {
-            val revision = preference.revision
-            storage.save(preference.encode())
-            preference.confirmSaved(revision)
+    private suspend fun <T : Any> save(preference: StoredPreference<T>) = requests.withLock {
+        val snapshot = preference.captureChanges()
+        if (snapshot != null) {
+            preference.confirm(writeUntilStored(preference, snapshot))
+            publish()
         }
+    }
+
+    private suspend fun <T : Any> writeUntilStored(preference: StoredPreference<T>, snapshot: PreferenceSnapshot<T>): PreferenceUpdate<T> {
+        lateinit var update: PreferenceUpdate<T>
+        var writes = 0
+        do {
+            val hasWritten = storage.update { stored ->
+                update = preference.prepareUpdate(snapshot, stored)
+                update.values
+            }
+            writes++
+        } while (hasWritten && writes < MAX_WRITES)
+        return update
     }
 
     private fun publish() {
@@ -70,5 +91,7 @@ class ChannelRepository(private val storage: PreferencesStorage, private val rea
         return ChannelData(lineup.value ?: return null, schedule.value ?: return null)
     }
 
-    private fun createDefaultLineup(): Lineup = Json.decodeFromString(readDefaultLineup())
+    private companion object {
+        const val MAX_WRITES = 3
+    }
 }
