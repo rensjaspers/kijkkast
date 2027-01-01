@@ -31,9 +31,10 @@ class ScheduleSaverTest {
 
         override suspend fun load(): Map<String, String?> = emptyMap()
 
-        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>) {
+        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>): Boolean {
             saved += change(emptyMap())
             answer.await()
+            return false
         }
     }
 }

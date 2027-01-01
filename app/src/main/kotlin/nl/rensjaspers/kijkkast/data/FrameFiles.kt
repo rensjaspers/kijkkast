@@ -16,7 +16,7 @@ class FrameFiles(private val directory: File, private val maxBytes: Long = MAX_B
     fun store(name: String, write: (OutputStream) -> Boolean): File {
         directory.mkdirs()
         val file = locate(name)
-        val usedBefore = usedBytes ?: measureFiles()
+        val usedBefore = (usedBytes ?: measureFiles()) - file.length()
         writeThroughPartial(file, write)
         val used = usedBefore + file.length()
         usedBytes = used

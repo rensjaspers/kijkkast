@@ -40,6 +40,13 @@ class FrameFilesTest {
         assertNull(files.find("empty"))
     }
 
+    @Test
+    fun `storing a frame again does not count it twice`() {
+        store("first", usedAt = 1_000)
+        repeat(3) { store("again", usedAt = 2_000) }
+        assertNotNull(files.find("first"))
+    }
+
     private fun store(id: String, usedAt: Long) {
         files.store(id) {
             it.write(ByteArray(100))

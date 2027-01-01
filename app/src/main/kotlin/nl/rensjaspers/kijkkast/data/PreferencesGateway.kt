@@ -8,10 +8,15 @@ class PreferencesGateway(private val connection: JellyfinConnection) : Preferenc
 
     override suspend fun load(): Map<String, String?> = loadPreferences().customPrefs
 
-    override suspend fun update(change: (Map<String, String?>) -> Map<String, String>) {
+    override suspend fun update(change: (Map<String, String?>) -> Map<String, String>): Boolean {
         val current = loadPreferences()
-        val changed = current.copy(customPrefs = current.customPrefs + change(current.customPrefs))
+        val values = change(current.customPrefs)
+        if (current.customPrefs.entries.containsAll(values.entries)) {
+            return false
+        }
+        val changed = current.copy(customPrefs = current.customPrefs + values)
         connection.api.displayPreferenceApi.updateDisplayPreferences(PREFERENCES_ID, connection.userId, CLIENT, changed)
+        return true
     }
 
     private suspend fun loadPreferences(): DisplayPreferencesDto = answers.read {

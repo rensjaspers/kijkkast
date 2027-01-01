@@ -12,7 +12,7 @@ data class ChannelData(val lineup: Lineup, val schedule: TvSchedule)
 
 interface PreferencesStorage {
     suspend fun load(): Map<String, String?>
-    suspend fun update(change: (stored: Map<String, String?>) -> Map<String, String>)
+    suspend fun update(change: (stored: Map<String, String?>) -> Map<String, String>): Boolean
 }
 
 class ChannelRepository(private val storage: PreferencesStorage, readDefaultLineup: () -> String) {
@@ -56,14 +56,22 @@ class ChannelRepository(private val storage: PreferencesStorage, readDefaultLine
 
     private suspend fun <T : Any> save(preference: StoredPreference<T>) = requests.withLock {
         if (preference.hasUnsavedChanges) {
-            var update: PreferenceUpdate<T>? = null
-            storage.update { stored ->
+            writeUntilStored(preference)?.let(preference::confirm)
+            publish()
+        }
+    }
+
+    private suspend fun <T : Any> writeUntilStored(preference: StoredPreference<T>): PreferenceUpdate<T>? {
+        var update: PreferenceUpdate<T>? = null
+        var writes = 0
+        do {
+            val hasWritten = storage.update { stored ->
                 update = preference.prepareUpdate(stored)
                 update?.values.orEmpty()
             }
-            update?.let(preference::confirm)
-            publish()
-        }
+            writes++
+        } while (hasWritten && writes < MAX_WRITES)
+        return update
     }
 
     private fun publish() {
@@ -72,5 +80,9 @@ class ChannelRepository(private val storage: PreferencesStorage, readDefaultLine
 
     private fun combineParts(): ChannelData? {
         return ChannelData(lineup.value ?: return null, schedule.value ?: return null)
+    }
+
+    private companion object {
+        const val MAX_WRITES = 3
     }
 }

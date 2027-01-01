@@ -94,6 +94,20 @@ class ChannelRepositoryTest {
         }
     }
 
+    @Test
+    fun `progress overwritten by another television at the same moment is stored again`() = runTest {
+        repository.refresh()
+        repository.changeSchedule { it.copy(cursors = mapOf("Y" to EpisodeCursor("y1", 0, 1))) }
+        storage.runAfterWriting = {
+            storage.runAfterWriting = {}
+            storage.values["schedule"] = """{"cursors":{"X":{"videoId":"x1","index":0,"airingNumber":1}}}"""
+        }
+        repository.saveSchedule()
+        repository.clear()
+        repository.refresh()
+        assertEquals(setOf("X", "Y"), repository.data.value?.schedule?.cursors?.keys)
+    }
+
     private fun rename(group: String) = repository.changeLineup { it.copy(groups = listOf(group)) }
 
     private fun findGroup(): String? = repository.data.value?.lineup?.groups?.single()
@@ -103,6 +117,7 @@ class ChannelRepositoryTest {
     private class FakeStorage : PreferencesStorage {
         val values = mutableMapOf<String, String?>()
         var runWhileLoading: () -> Unit = {}
+        var runAfterWriting: () -> Unit = {}
 
         override suspend fun load(): Map<String, String?> {
             val loaded = values.toMap()
@@ -110,8 +125,14 @@ class ChannelRepositoryTest {
             return loaded
         }
 
-        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>) {
-            values += change(values.toMap())
+        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>): Boolean {
+            val changed = change(values.toMap())
+            if (changed.all { (key, value) -> values[key] == value }) {
+                return false
+            }
+            values += changed
+            runAfterWriting()
+            return true
         }
     }
 }

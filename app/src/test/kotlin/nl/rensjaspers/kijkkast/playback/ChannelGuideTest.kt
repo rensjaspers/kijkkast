@@ -71,6 +71,6 @@ class ChannelGuideTest {
     private class EmptyStorage : PreferencesStorage {
         override suspend fun load(): Map<String, String?> = emptyMap()
 
-        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>) = Unit
+        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>) = false
     }
 }

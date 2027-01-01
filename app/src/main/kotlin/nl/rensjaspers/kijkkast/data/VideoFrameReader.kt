@@ -31,7 +31,14 @@ class VideoFrameReader(private val files: FrameFiles, private val connection: Je
         }
         return decoding.withLock {
             currentCoroutineContext().ensureActive()
+            checkStillLoggedIn(session)
             files.find(name) ?: store(name, extract(session, frame, name))
+        }
+    }
+
+    private fun checkStillLoggedIn(session: Session) {
+        if (connection.session.value != session) {
+            throw IOException("Session has ended")
         }
     }
 

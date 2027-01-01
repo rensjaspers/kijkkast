@@ -40,10 +40,11 @@ class LineupServiceTest {
 
         override suspend fun load(): Map<String, String?> = emptyMap()
 
-        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>) {
+        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>): Boolean {
             if (isFailing) {
                 throw TimeoutException()
             }
+            return false
         }
     }
 }
