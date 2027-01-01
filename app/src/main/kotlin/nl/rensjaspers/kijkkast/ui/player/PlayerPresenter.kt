@@ -46,6 +46,7 @@ class PlayerPresenter(
     private val mutableView = MutableStateFlow(PlayerViewState())
     private var hiding: Job? = null
     private var seeking: Job? = null
+    private var isJustReturned = false
     private val nextUp = NextUpFinder()
     val view: StateFlow<PlayerViewState> = mutableView.asStateFlow()
     val nextUpCard: StateFlow<MediaItem?> = combine(playback.position, playback.state, playback.queue, playback.problem, view) { _, _, _, _, _ -> findNextUpCard() }
@@ -57,6 +58,16 @@ class PlayerPresenter(
     }
 
     override fun handle(press: RemotePress) {
+        val isLeavingAtOnce = isJustReturned && press.key == RemoteKey.BACK
+        isJustReturned = false
+        if (isLeavingAtOnce) {
+            navigator.closePlayback()
+        } else {
+            handleWatching(press)
+        }
+    }
+
+    private fun handleWatching(press: RemotePress) {
         if (playback.problem.value != null && view.value.panel != PlayerPanel.QUEUE) {
             handleProblem(press)
         } else if (!handleMediaKey(press)) {
@@ -68,6 +79,7 @@ class PlayerPresenter(
     fun startPaused(positionMs: Long) {
         playback.startPaused(positionMs)
         showControls()
+        isJustReturned = true
     }
 
     fun close() {

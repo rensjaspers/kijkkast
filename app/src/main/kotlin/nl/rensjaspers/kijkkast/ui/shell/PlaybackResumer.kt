@@ -23,14 +23,18 @@ class PlaybackResumer(
         if (shown.player != null || shown.tv != null) {
             return
         }
+        open(left)
+    }
+
+    fun forget() = store.clear()
+
+    private fun open(left: LeftPlayback?) {
         when (left) {
             is LeftPlayback.Video -> resumeVideo(left)
             is LeftPlayback.Tv -> openTv()?.startPaused(left.channelId)
             null -> Unit
         }
     }
-
-    fun forget() = store.clear()
 
     private fun rememberVideo(player: PlayerPresenter) {
         val queue = player.playback.queue.value.createSnapshot()

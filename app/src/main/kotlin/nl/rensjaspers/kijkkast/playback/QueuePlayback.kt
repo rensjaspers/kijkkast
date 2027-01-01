@@ -117,8 +117,18 @@ class QueuePlayback(
         skipping?.cancel()
         skipping = scope.launch {
             delay(FAILURE_NOTICE_MS)
-            showOrFinish(findNextAfterFailure())
+            skipFailed()
         }
+    }
+
+    private fun skipFailed() {
+        val next = findNextAfterFailure()
+        if (next == null) {
+            finishPlayback()
+            return
+        }
+        select(next)
+        video.open(next.current, 0)
     }
 
     private fun findNextAfterFailure(): PlaybackQueue? {
@@ -138,10 +148,14 @@ class QueuePlayback(
 
     private fun show(next: PlaybackQueue) {
         skipping?.cancel()
+        select(next)
+        video.play(next.current, 0)
+    }
+
+    private fun select(next: PlaybackQueue) {
         report.stop(video.positionMs)
         mutableQueue.value = next
         mutableProblem.value = null
-        video.play(next.current, 0)
     }
 
     private companion object {

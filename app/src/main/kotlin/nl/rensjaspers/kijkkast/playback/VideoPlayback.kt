@@ -52,6 +52,8 @@ class VideoPlayback(
 
     fun pause() = engine.pause()
 
+    fun unpause() = engine.unpause()
+
     fun togglePause() = engine.togglePause()
 
     fun seekTo(positionMs: Long) = engine.seekTo(positionMs)
@@ -60,7 +62,6 @@ class VideoPlayback(
         loading?.cancel()
         stream = null
         current = null
-        engine.unpause()
         engine.showLoading()
     }
 

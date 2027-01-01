@@ -97,10 +97,8 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
 
     fun handleBackground() {
         isInForeground.value = false
-        if (state.value.player != null || state.value.tv != null) {
-            resumer.remember(state.value)
-            closePlayback()
-        }
+        resumer.remember(state.value)
+        closePlayback()
         leaveWaitingTv()
         mutableState.update { it.copy(pinPrompt = null) }
         if (pinGate.isLocked && state.value.tab == Tab.SETTINGS) {
@@ -206,7 +204,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     }
 
     private fun resumePlayback() {
-        if (isInForeground.value && container.overviews.overview.value != null) {
+        if (isInForeground.value && container.library.library.value != null && container.overviews.overview.value != null) {
             resumer.resume(state.value)
         }
     }
