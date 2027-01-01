@@ -183,18 +183,19 @@ class ChannelSchedulerTest {
     }
 
     @Test
-    fun `the position of a video that is no longer on air is ignored`() {
+    fun `the position of an earlier airing of the same video is ignored`() {
         val started = scheduler.tuneIn(TvSchedule(), "kids", programmes)
-        assertEquals(started, scheduler.savePosition(started, "kids", "another video", 90_000))
-        assertEquals(started, scheduler.finish(started, "kids", "another video"))
+        val earlier = started.airings.getValue("kids").copy(airingNumber = 0)
+        assertEquals(started, scheduler.savePosition(started, "kids", earlier, 90_000))
+        assertEquals(started, scheduler.finish(started, "kids", earlier))
     }
 
     private fun savePosition(schedule: TvSchedule, channelId: String): TvSchedule {
-        return scheduler.savePosition(schedule, channelId, schedule.airings.getValue(channelId).videoId, 90_000)
+        return scheduler.savePosition(schedule, channelId, schedule.airings.getValue(channelId), 90_000)
     }
 
     private fun finish(schedule: TvSchedule, channelId: String): TvSchedule {
-        return scheduler.finish(schedule, channelId, schedule.airings.getValue(channelId).videoId)
+        return scheduler.finish(schedule, channelId, schedule.airings.getValue(channelId))
     }
 
     private fun keepEpisodes(programme: Programme, episodes: List<MediaItem>): Programme = programme.copy(episodes = episodes, allEpisodes = episodes)

@@ -8,10 +8,5 @@ class LineupRules(private val readDefaultLineup: () -> String) : PreferenceRules
 
     override fun repair(stored: Lineup): Lineup = stored.repair()
 
-    override fun merge(local: Lineup, base: Lineup, remote: Lineup): Lineup {
-        if (local == base) {
-            return remote
-        }
-        return local
-    }
+    override fun merge(local: Lineup, base: Lineup, remote: Lineup): Lineup = local
 }

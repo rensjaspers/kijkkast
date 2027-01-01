@@ -14,7 +14,7 @@ data class TvSchedule(
         cursors = onto.cursors + cursors.filter { (path, cursor) -> isNewer(cursor, base.cursors[path], onto.cursors[path]) },
         airings = onto.airings,
         history = onto.history + history.filter { (channelId, paths) -> paths != base.history[channelId] },
-        lastChannelId = lastChannelId.takeIf { it != base.lastChannelId } ?: onto.lastChannelId,
+        lastChannelId = lastChannelId ?: onto.lastChannelId,
     ).keepOwnAirings(this, base)
 
     fun isLatestEpisode(airing: Airing): Boolean {
@@ -82,17 +82,17 @@ class ChannelScheduler(private val random: Random) {
         return air(schedule, channelId, programme, programmes)
     }
 
-    fun savePosition(schedule: TvSchedule, channelId: String, videoId: String, positionMs: Long): TvSchedule {
-        return changeAiring(schedule, channelId, videoId) { it.copy(positionMs = positionMs) }
+    fun savePosition(schedule: TvSchedule, channelId: String, airing: Airing, positionMs: Long): TvSchedule {
+        return changeAiring(schedule, channelId, airing) { it.copy(positionMs = positionMs) }
     }
 
-    fun finish(schedule: TvSchedule, channelId: String, videoId: String): TvSchedule {
-        return changeAiring(schedule, channelId, videoId) { it.copy(isFinished = true) }
+    fun finish(schedule: TvSchedule, channelId: String, airing: Airing): TvSchedule {
+        return changeAiring(schedule, channelId, airing) { it.copy(isFinished = true) }
     }
 
-    private fun changeAiring(schedule: TvSchedule, channelId: String, videoId: String, change: (Airing) -> Airing): TvSchedule {
-        val airing = schedule.airings[channelId]?.takeIf { it.videoId == videoId } ?: return schedule
-        return schedule.copy(airings = schedule.airings + (channelId to change(airing)))
+    private fun changeAiring(schedule: TvSchedule, channelId: String, airing: Airing, change: (Airing) -> Airing): TvSchedule {
+        val current = schedule.airings[channelId]?.takeIf(airing::hasSameEpisode) ?: return schedule
+        return schedule.copy(airings = schedule.airings + (channelId to change(current)))
     }
 
     private fun canContinue(schedule: TvSchedule, airing: Airing, programmes: List<Programme>): Boolean {

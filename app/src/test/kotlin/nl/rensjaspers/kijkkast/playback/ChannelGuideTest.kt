@@ -29,8 +29,8 @@ class ChannelGuideTest {
         repository.refresh()
         val channel = guide.listOnAir().single()
         val first = guide.planTuneIn(channel)
-        val second = guide.planNext(channel, first)
-        guide.planNext(channel, second)
+        val second = guide.planNext(first.now, first)
+        guide.planNext(second.now, second)
         assertEquals(TvSchedule(), schedule)
         assertEquals(setOf("X", "Y"), setOf(first.now.programme?.path, second.now.programme?.path).map { it?.substringAfter("/") }.toSet())
     }
@@ -40,7 +40,7 @@ class ChannelGuideTest {
         repository.refresh()
         val channel = guide.listOnAir().single()
         val broken = guide.planTuneIn(channel)
-        val playing = guide.planNext(channel, broken)
+        val playing = guide.planNext(broken.now, broken)
         guide.commit(playing)
         assertEquals(playing.now.episode?.id, schedule.airings.getValue("kids").videoId)
         assertEquals(setOf(broken.now.episode?.id, playing.now.episode?.id), schedule.cursors.values.map { it.videoId }.toSet())
@@ -66,6 +66,18 @@ class ChannelGuideTest {
         repository.changeSchedule { it.copy(cursors = mapOf(path to later)) }
         guide.commit(plan)
         assertEquals(later, schedule.cursors[path])
+    }
+
+    @Test
+    fun `a television that finishes an older episode continues with the newer one`() = runTest {
+        repository.refresh()
+        val older = guide.planTuneIn(guide.listOnAir().single()).also(guide::commit).now
+        val newer = guide.planNext(older, null).also(guide::commit).now
+        guide.savePosition(newer, 90_000)
+        guide.savePosition(older, 10_000)
+        guide.finish(older)
+        val next = guide.planNext(older, null).now
+        assertEquals(newer.episode to 90_000L, next.episode to next.positionMs)
     }
 
     private class EmptyStorage : PreferencesStorage {

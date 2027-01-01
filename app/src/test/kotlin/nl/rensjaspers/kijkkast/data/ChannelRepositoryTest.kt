@@ -2,6 +2,7 @@ package nl.rensjaspers.kijkkast.data
 
 import kotlinx.coroutines.test.runTest
 import nl.rensjaspers.kijkkast.domain.EpisodeCursor
+import org.jellyfin.sdk.api.client.exception.TimeoutException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -121,6 +122,21 @@ class ChannelRepositoryTest {
         }
         repeat(2) { repository.saveLineup() }
         assertEquals("original", findGroup())
+        assertEquals(createLineup("original"), storage.values["lineup"])
+    }
+
+    @Test
+    fun `an edit undone after a save without answer stays undone`() = runTest {
+        storage.values["lineup"] = createLineup("original")
+        repository.refresh()
+        rename("edited")
+        storage.runAfterWriting = {
+            storage.runAfterWriting = {}
+            rename("original")
+            throw TimeoutException()
+        }
+        assertEquals(true, runCatching { repository.saveLineup() }.isFailure)
+        repository.saveLineup()
         assertEquals(createLineup("original"), storage.values["lineup"])
     }
 

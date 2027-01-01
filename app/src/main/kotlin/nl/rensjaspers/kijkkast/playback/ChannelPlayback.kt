@@ -55,7 +55,7 @@ class ChannelPlayback(
             isOnAir = false
             schedules.save()
         }
-        replaceAiring(finished.channel)
+        replaceAiring(finished)
     }
 
     fun retry() {
@@ -95,9 +95,9 @@ class ChannelPlayback(
 
     override fun handleFailure(problem: PlaybackProblem) {
         failuresInRow++
-        val channel = now.value?.channel ?: return
+        val failed = now.value ?: return
         if (problem == PlaybackProblem.UNPLAYABLE && failuresInRow < MAX_FAILURES) {
-            replaceAiring(channel)
+            replaceAiring(failed)
         } else {
             giveUp(problem)
         }
@@ -117,10 +117,10 @@ class ChannelPlayback(
         mutableProblem.value = reason
     }
 
-    private fun replaceAiring(channel: OnAirChannel) {
+    private fun replaceAiring(current: NowAiring) {
         val unseen = pending
         leaveChannel()
-        val plan = guide.planNext(channel, unseen)
+        val plan = guide.planNext(current, unseen)
         announce(plan)
         play(plan)
     }

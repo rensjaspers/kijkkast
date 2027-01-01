@@ -11,6 +11,7 @@ import nl.rensjaspers.kijkkast.domain.TvSchedule
 
 data class NowAiring(
     val channel: OnAirChannel,
+    val airing: Airing,
     val programme: Programme? = null,
     val episode: MediaItem? = null,
     val positionMs: Long = 0,
@@ -33,8 +34,12 @@ class ChannelGuide(
         return plan(channel, current, scheduler.tuneIn(current, channel.channel.id, channel.programmes))
     }
 
-    fun planNext(channel: OnAirChannel, unseen: AiringPlan?): AiringPlan {
+    fun planNext(now: NowAiring, unseen: AiringPlan?): AiringPlan {
+        val channel = now.channel
         val current = loadSchedule()
+        if (unseen == null && hasGoneOnElsewhere(current, now)) {
+            return planTuneIn(channel)
+        }
         val planned = scheduler.advance(unseen?.schedule ?: current, channel.channel.id, channel.programmes)
         return plan(channel, unseen?.base ?: current, planned)
     }
@@ -43,14 +48,15 @@ class ChannelGuide(
         plan.schedule.rebase(plan.base, it).copy(lastChannelId = plan.now.channel.channel.id)
     }
 
-    fun finish(now: NowAiring) {
-        val episode = now.episode ?: return
-        repository.changeSchedule { scheduler.finish(it, now.channel.channel.id, episode.id) }
-    }
+    fun finish(now: NowAiring) = repository.changeSchedule { scheduler.finish(it, now.channel.channel.id, now.airing) }
 
     fun savePosition(now: NowAiring, positionMs: Long) {
-        val episode = now.episode ?: return
-        repository.changeSchedule { scheduler.savePosition(it, now.channel.channel.id, episode.id, positionMs) }
+        repository.changeSchedule { scheduler.savePosition(it, now.channel.channel.id, now.airing, positionMs) }
+    }
+
+    private fun hasGoneOnElsewhere(schedule: TvSchedule, now: NowAiring): Boolean {
+        val stored = schedule.airings[now.channel.channel.id] ?: return false
+        return !stored.hasSameEpisode(now.airing)
     }
 
     private fun loadSchedule(): TvSchedule = repository.data.value?.schedule ?: TvSchedule()
@@ -62,6 +68,6 @@ class ChannelGuide(
     private fun describe(channel: OnAirChannel, airing: Airing): NowAiring {
         val programme = channel.programmes.find { it.path == airing.programmePath }
         val episode = programme?.episodes?.find { it.id == airing.videoId }
-        return NowAiring(channel, programme, episode, airing.positionMs, channel.programmes.find { it.path == airing.nextProgrammePath })
+        return NowAiring(channel, airing, programme, episode, airing.positionMs, channel.programmes.find { it.path == airing.nextProgrammePath })
     }
 }

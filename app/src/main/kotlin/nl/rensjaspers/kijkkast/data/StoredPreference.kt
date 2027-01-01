@@ -32,8 +32,11 @@ class StoredPreference<T : Any>(private val key: String, private val serializer:
     }
 
     fun change(change: (T) -> T) {
-        value = value?.let(change) ?: return
-        revision++
+        val changed = value?.let(change) ?: return
+        if (changed !== value) {
+            value = changed
+            revision++
+        }
     }
 
     fun captureChanges(): PreferenceSnapshot<T>? {
