@@ -27,6 +27,9 @@ data class TvSchedule(
     }
 
     private fun isAhead(changed: Airing, base: Airing?, stored: Airing?): Boolean {
+        if (stored?.isFinished == true && stored.hasSameEpisode(changed)) {
+            return false
+        }
         if (stored == null || stored.hasSameEpisode(base)) {
             return changed != base
         }

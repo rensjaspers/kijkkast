@@ -165,6 +165,15 @@ class ChannelSchedulerTest {
     }
 
     @Test
+    fun `an episode finished on one television stays finished`() {
+        val base = scheduler.tuneIn(TvSchedule(), "kids", programmes)
+        val finished = finish(base, "kids")
+        val behind = savePosition(base, "kids")
+        assertEquals(true, behind.rebase(base, finished).airings["kids"]?.isFinished)
+        assertEquals(true, finished.rebase(base, behind).airings["kids"]?.isFinished)
+    }
+
+    @Test
     fun `a television that went on further keeps its own episode`() {
         val onlyX = programmes.filter { it.name == "X" }
         val base = scheduler.tuneIn(TvSchedule(), "one", onlyX)
