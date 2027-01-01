@@ -3,7 +3,6 @@ package nl.rensjaspers.kijkkast.playback
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,14 +124,12 @@ class ChannelPlayback(
         play(plan)
     }
 
-    private fun playNewest(minimumDelayMs: Long, createPlan: () -> AiringPlan) {
+    private fun playNewest(settlingMs: Long, createPlan: () -> AiringPlan) {
         val plan = createPlan()
         announce(plan)
         tuning = scope.launch {
-            coroutineScope {
-                launch { delay(minimumDelayMs) }
-                schedules.synchronize()
-            }
+            delay(settlingMs)
+            schedules.synchronize()
             play(findNewest(plan, createPlan))
         }
     }
@@ -186,7 +183,7 @@ class ChannelPlayback(
     }
 
     private companion object {
-        const val TUNING_DELAY_MS = 350L
+        const val TUNING_DELAY_MS = 300L
         const val SAVE_INTERVAL_MS = 15_000L
         const val MAX_FAILURES = 4
     }
