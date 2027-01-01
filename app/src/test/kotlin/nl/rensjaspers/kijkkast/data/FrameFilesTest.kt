@@ -29,6 +29,7 @@ class FrameFilesTest {
     @Test
     fun `a frame that could not be written leaves nothing behind`() {
         assertThrows(IOException::class.java) { files.store("broken") { false } }
+        assertThrows(IOException::class.java) { files.store("full") { throw IOException("No space left") } }
         assertNull(files.find("broken"))
         assertEquals(0, folder.root.listFiles()?.size)
     }

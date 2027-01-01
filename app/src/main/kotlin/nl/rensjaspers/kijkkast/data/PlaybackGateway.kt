@@ -31,6 +31,7 @@ class PlaybackGateway(
     private val infoReader: PlaybackInfoReader,
     private val createDeviceProfile: () -> DeviceProfile,
 ) {
+    private val answers = AnswerGuard()
     private val deviceProfile by lazy(createDeviceProfile)
 
     suspend fun openStream(itemId: String, allowDirectPlay: Boolean): PlayableStream {
@@ -42,7 +43,7 @@ class PlaybackGateway(
     }
 
     suspend fun checkSession() {
-        connection.api.userApi.getCurrentUser()
+        answers.read { connection.api.userApi.getCurrentUser() }
     }
 
     suspend fun reportStart(stream: PlayableStream, positionMs: Long) {

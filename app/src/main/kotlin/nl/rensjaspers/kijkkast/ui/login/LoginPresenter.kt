@@ -19,10 +19,14 @@ enum class LoginError { SERVER_UNREACHABLE, WRONG_PASSWORD, CODE_EXPIRED, INVALI
 
 data class LoginState(val serverUrl: String, val code: String? = null, val isBusy: Boolean = false, val error: LoginError? = null)
 
-class LoginPresenter(private val scope: CoroutineScope, private val connection: JellyfinConnection, initialServerUrl: String) {
+class LoginPresenter(
+    private val scope: CoroutineScope,
+    private val connection: JellyfinConnection,
+    private val isInForeground: StateFlow<Boolean>,
+    initialServerUrl: String,
+) {
     private val urls = ServerUrlParser()
     private val mutableState = MutableStateFlow(LoginState(initialServerUrl))
-    private val isVisible = MutableStateFlow(true)
     private var attempt: Job? = null
     val state: StateFlow<LoginState> = mutableState.asStateFlow()
 
@@ -30,14 +34,6 @@ class LoginPresenter(private val scope: CoroutineScope, private val connection: 
         if (initialServerUrl.isNotEmpty()) {
             requestCode(initialServerUrl)
         }
-    }
-
-    fun pause() {
-        isVisible.value = false
-    }
-
-    fun resume() {
-        isVisible.value = true
     }
 
     fun requestCode(serverUrl: String) = startAttempt(serverUrl) { url ->
@@ -70,10 +66,10 @@ class LoginPresenter(private val scope: CoroutineScope, private val connection: 
     }
 
     private suspend fun awaitApproval(ticket: QuickConnectTicket) {
-        while (!connection.finishQuickConnect(ticket)) {
+        do {
             delay(POLL_INTERVAL_MS)
-            isVisible.first { it }
-        }
+            isInForeground.first { it }
+        } while (!connection.finishQuickConnect(ticket))
     }
 
     private fun findError(error: ApiClientException, state: LoginState): LoginError = when {

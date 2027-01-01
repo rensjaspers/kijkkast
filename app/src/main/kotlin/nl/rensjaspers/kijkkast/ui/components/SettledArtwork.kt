@@ -17,16 +17,21 @@ private const val SETTLE_MS = 180L
 
 @Composable
 fun SettledArtwork(item: MediaItem?, widthPx: Int, modifier: Modifier) {
-    val pace = remember { SelectionPace() }
-    val isRapid = remember(item?.id) { pace.isRapid() }
-    var settledId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(item?.id) {
-        delay(SETTLE_MS)
-        settledId = item?.id
-    }
-    if (!isRapid || settledId == item?.id) {
+    if (rememberIsSettled(item?.id)) {
         Artwork(item, isFolder = false, widthPx, modifier)
     } else {
         Box(modifier.background(Palette.raised))
     }
+}
+
+@Composable
+private fun rememberIsSettled(id: String?): Boolean {
+    val pace = remember { SelectionPace() }
+    val isRapid = remember(id) { pace.isRapid() }
+    var settledId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(id) {
+        delay(SETTLE_MS)
+        settledId = id
+    }
+    return !isRapid || settledId == id
 }

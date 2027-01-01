@@ -46,6 +46,7 @@ data class ShellState(
 
 class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Boolean) : ViewModel(), Navigator, SettingsActions {
     private val mutableState = MutableStateFlow(ShellState())
+    private val isInForeground = MutableStateFlow(false)
     private val mutableEvents = MutableSharedFlow<ShellEvent>(extraBufferCapacity = 1)
     private val playback = PlaybackFactory(container, viewModelScope, this)
     private val loader = LibraryLoader(container.library, container.channels, container.lineups, container.overviews, viewModelScope, mutableState, ::showLoadedContent)
@@ -86,12 +87,12 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     }
 
     fun handleForeground() {
-        state.value.login?.resume()
+        isInForeground.value = true
         loader.refreshIfOld()
     }
 
     fun handleBackground() {
-        state.value.login?.pause()
+        isInForeground.value = false
         if (state.value.player != null || state.value.tv != null) {
             closePlayback()
         }
@@ -168,7 +169,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
         }
         viewModelScope.launch { container.imageCaches.clear() }
         val serverUrl = container.sessionStore.loadServerUrl() ?: BuildConfig.DEFAULT_SERVER_URL
-        mutableState.value = ShellState(login = LoginPresenter(viewModelScope, container.connection, serverUrl))
+        mutableState.value = ShellState(login = LoginPresenter(viewModelScope, container.connection, isInForeground, serverUrl))
     }
 
     private fun endSessionWork() {
@@ -255,10 +256,10 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     private fun findEntryFocus(tab: Tab): Tab? = tab.takeIf(::isWithoutItems)
 
     fun isWithoutItems(tab: Tab): Boolean {
-        val library = container.library.library.value
+        val shown = container.overviews.overview.value?.library
         return when (tab) {
-            Tab.START, Tab.TV -> library == null || library.topLevel.isEmpty()
-            Tab.FOLDERS -> library == null
+            Tab.START, Tab.TV -> shown == null || shown.topLevel.isEmpty()
+            Tab.FOLDERS -> container.library.library.value == null
             else -> false
         }
     }

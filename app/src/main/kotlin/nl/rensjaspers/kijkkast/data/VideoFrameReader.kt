@@ -16,10 +16,13 @@ data class VideoFrame(val videoId: String, val durationMs: Long, val isCachedOnl
 
 class VideoFrameReader(private val files: FrameFiles, private val connection: JellyfinConnection) {
     private val decoding = Mutex()
+
+    @Volatile
+    private var isClearing = false
     private val failures = mutableMapOf<String, Long>()
 
     suspend fun read(frame: VideoFrame): File = withContext(Dispatchers.IO) {
-        files.find(frame.videoId) ?: readFromVideo(frame)
+        findStored(frame) ?: readFromVideo(frame)
     }
 
     private suspend fun readFromVideo(frame: VideoFrame): File {
@@ -32,11 +35,22 @@ class VideoFrameReader(private val files: FrameFiles, private val connection: Je
         }
     }
 
-    suspend fun clear() = withContext(Dispatchers.IO) {
-        decoding.withLock {
-            failures.clear()
-            files.clear()
+    suspend fun clear() {
+        isClearing = true
+        withContext(Dispatchers.IO) { decoding.withLock { removeAll() } }
+    }
+
+    private fun removeAll() {
+        failures.clear()
+        files.clear()
+        isClearing = false
+    }
+
+    private fun findStored(frame: VideoFrame): File? {
+        if (isClearing) {
+            return null
         }
+        return files.find(frame.videoId)
     }
 
     private fun extract(frame: VideoFrame): Bitmap {

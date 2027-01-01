@@ -134,6 +134,9 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
     }
 
     private fun announcePicture() {
+        if (player.mediaItemCount == 0) {
+            return
+        }
         mutableState.update { it.copy(isPictureShown = true) }
         events.handlePictureShown()
     }

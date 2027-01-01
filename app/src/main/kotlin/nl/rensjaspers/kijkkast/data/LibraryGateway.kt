@@ -9,13 +9,12 @@ import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.UserItemDataDto
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
-import java.time.LocalDateTime
-import java.time.ZoneOffset
 import java.util.UUID
 
 class LibraryGateway(private val connection: JellyfinConnection) {
     private val downloads = DownloadedImageDetector()
     private val answers = AnswerGuard()
+    private val dates = DateConverter()
 
     suspend fun loadItems(): List<MediaItem> = answers.read { ItemPager(PAGE_SIZE, ::loadPage).loadAll() }
 
@@ -72,7 +71,7 @@ class LibraryGateway(private val connection: JellyfinConnection) {
         isFolder = dto.isFolder == true,
         imageTag = dto.imageTags?.get(ImageType.PRIMARY),
         runtimeMs = (dto.runTimeTicks ?: 0) / TICKS_PER_MS,
-        addedAt = convertToMillis(dto.dateCreated),
+        addedAt = dates.convertToMillis(dto.dateCreated),
         overview = dto.overview,
         watch = mapWatchState(dto.userData),
     )
@@ -81,10 +80,8 @@ class LibraryGateway(private val connection: JellyfinConnection) {
         if (data == null) {
             return WatchState()
         }
-        return WatchState(data.playbackPositionTicks / TICKS_PER_MS, data.played, convertToMillis(data.lastPlayedDate))
+        return WatchState(data.playbackPositionTicks / TICKS_PER_MS, data.played, dates.convertToMillis(data.lastPlayedDate))
     }
-
-    private fun convertToMillis(date: LocalDateTime?): Long = date?.toInstant(ZoneOffset.UTC)?.toEpochMilli() ?: 0
 
     private companion object {
         const val PAGE_SIZE = 1000
