@@ -57,6 +57,17 @@ class ChannelGuideTest {
         assertEquals("kids", schedule.lastChannelId)
     }
 
+    @Test
+    fun `an opening video does not turn back a programme that went on elsewhere`() = runTest {
+        repository.refresh()
+        val plan = guide.planTuneIn(guide.listOnAir().single())
+        val path = plan.schedule.cursors.keys.single()
+        val later = EpisodeCursor("later", 2, airingNumber = 5)
+        repository.changeSchedule { it.copy(cursors = mapOf(path to later)) }
+        guide.commit(plan)
+        assertEquals(later, schedule.cursors[path])
+    }
+
     private class EmptyStorage : PreferencesStorage {
         override suspend fun load(): Map<String, String?> = emptyMap()
 

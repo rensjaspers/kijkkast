@@ -16,7 +16,7 @@ import nl.rensjaspers.kijkkast.domain.ChannelOverview
 import nl.rensjaspers.kijkkast.domain.Library
 import nl.rensjaspers.kijkkast.domain.Lineup
 
-class ChannelOverviewRepository(private val library: LibraryRepository, channels: ChannelRepository, scope: CoroutineScope) {
+class ChannelOverviewRepository(private val library: LibraryRepository, private val channels: ChannelRepository, scope: CoroutineScope) {
     private val lineups: Flow<Lineup?> = channels.data.map { it?.lineup }.distinctUntilChanged()
     val overview: StateFlow<ChannelOverview?> = combine(library.library, lineups, ::Pair)
         .runningFold(null, ::advance)
@@ -24,7 +24,7 @@ class ChannelOverviewRepository(private val library: LibraryRepository, channels
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     suspend fun awaitCurrent() {
-        overview.first { it?.library === library.library.value }
+        overview.first { it?.library === library.library.value && it?.lineup == channels.data.value?.lineup }
     }
 
     private fun advance(previous: ChannelOverview?, parts: Pair<Library?, Lineup?>): ChannelOverview? {

@@ -21,6 +21,7 @@ import nl.rensjaspers.kijkkast.data.SessionWork
 import nl.rensjaspers.kijkkast.data.SettingsStore
 import nl.rensjaspers.kijkkast.data.VideoFrameReader
 import nl.rensjaspers.kijkkast.playback.DeviceProfileFactory
+import nl.rensjaspers.kijkkast.playback.PlayerPool
 import nl.rensjaspers.kijkkast.playback.ProgressReporter
 import nl.rensjaspers.kijkkast.playback.QueueFactory
 import org.jellyfin.sdk.createJellyfin
@@ -41,6 +42,7 @@ class AppContainer(val context: Context) {
     val imageCaches = ImageCaches(context, videoFrames)
     val library = LibraryRepository(libraryGateway)
     val queues = QueueFactory(library, random)
+    val players = PlayerPool(context)
     val playbackGateway = PlaybackGateway(connection, PlaybackInfoReader(connection), DeviceProfileFactory()::create)
     val channels = ChannelRepository(PreferencesGateway(connection), ::readDefaultLineup)
     val overviews = ChannelOverviewRepository(library, channels, applicationScope)

@@ -1,6 +1,5 @@
 package nl.rensjaspers.kijkkast.playback
 
-import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -19,13 +18,13 @@ interface VideoPlaybackEvents {
 }
 
 class VideoPlayback(
-    context: Context,
+    players: PlayerPool,
     private val scope: CoroutineScope,
     private val gateway: PlaybackGateway,
     private val events: VideoPlaybackEvents,
 ) : PlayerEvents {
     private val problems = ProblemClassifier()
-    private val engine = PlayerEngine(context, scope, this)
+    private val engine = PlayerEngine(players, scope, this)
     private var loading: Job? = null
     private var current: MediaItem? = null
     private var stream: PlayableStream? = null

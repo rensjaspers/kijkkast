@@ -18,7 +18,10 @@ class VideoFrameReader(private val files: FrameFiles, private val connection: Je
     private val decoding = Mutex()
 
     @Volatile
-    private var isClearing = false
+    private var startedClearings = 0
+
+    @Volatile
+    private var finishedClearings = 0
     private val failures = mutableMapOf<String, Long>()
 
     suspend fun read(frame: VideoFrame): File = withContext(Dispatchers.IO) {
@@ -29,25 +32,33 @@ class VideoFrameReader(private val files: FrameFiles, private val connection: Je
         if (frame.isCachedOnly) {
             throw IOException("No frame stored yet")
         }
+        val session = startedClearings
         return decoding.withLock {
             currentCoroutineContext().ensureActive()
+            refuseEndedSession(session)
             files.find(frame.videoId) ?: store(frame.videoId, extract(frame))
         }
     }
 
+    private fun refuseEndedSession(session: Int) {
+        if (session != startedClearings) {
+            throw IOException("The session of this frame has ended")
+        }
+    }
+
     suspend fun clear() {
-        isClearing = true
+        startedClearings++
         withContext(Dispatchers.IO) { decoding.withLock { removeAll() } }
     }
 
     private fun removeAll() {
         failures.clear()
         files.clear()
-        isClearing = false
+        finishedClearings = startedClearings
     }
 
     private fun findStored(frame: VideoFrame): File? {
-        if (isClearing) {
+        if (startedClearings != finishedClearings) {
             return null
         }
         return files.find(frame.videoId)

@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,8 +53,6 @@ import nl.rensjaspers.kijkkast.playback.PlayerState
 import nl.rensjaspers.kijkkast.playback.QueuePlayback
 import nl.rensjaspers.kijkkast.ui.components.Artwork
 import nl.rensjaspers.kijkkast.ui.components.DurationFormatter
-import nl.rensjaspers.kijkkast.ui.components.ImageFinder
-import nl.rensjaspers.kijkkast.ui.components.LocalImages
 import nl.rensjaspers.kijkkast.ui.components.MediaRow
 import nl.rensjaspers.kijkkast.ui.components.MediaRowSize
 import nl.rensjaspers.kijkkast.ui.components.Message
@@ -68,16 +65,14 @@ private val durations = DurationFormatter()
 private val panelFade = Brush.verticalGradient(listOf(Color.Transparent, Palette.scrim, Palette.background))
 
 @Composable
-fun PlayerScreen(presenter: PlayerPresenter, isAutoplayOn: Boolean, findStoredImage: ImageFinder) {
+fun PlayerScreen(presenter: PlayerPresenter, isAutoplayOn: Boolean) {
     val state by presenter.playback.state.collectAsStateWithLifecycle()
     val queue by presenter.playback.queue.collectAsStateWithLifecycle()
     val view by presenter.view.collectAsStateWithLifecycle()
     val problem by presenter.playback.problem.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
         VideoSurface(presenter.playback.player, state.aspectRatio, isWatching = !state.isPaused && problem == null)
-        CompositionLocalProvider(LocalImages provides findStoredImage) {
-            PlayerStatus(queue.current, state, problem?.let { PlayerScreenLook.describe(it, presenter.playback.continuesAfterFailure()) }, isTitleVisible = view.panel == PlayerPanel.NONE)
-        }
+        PlayerStatus(queue.current, state, problem?.let { PlayerScreenLook.describe(it, presenter.playback.continuesAfterFailure()) }, isTitleVisible = view.panel == PlayerPanel.NONE)
         ControlsPanel(presenter.playback, view, state, isAutoplayOn)
         NextUpCard(presenter, state.durationMs)
         QueuePanel(view, queue)

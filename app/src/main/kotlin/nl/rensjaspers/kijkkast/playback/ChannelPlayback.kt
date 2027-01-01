@@ -16,13 +16,14 @@ import nl.rensjaspers.kijkkast.domain.OnAirChannel
 
 class ChannelPlayback(
     context: Context,
+    players: PlayerPool,
     private val scope: CoroutineScope,
     gateway: PlaybackGateway,
     private val schedules: ScheduleSaver,
     private val guide: ChannelGuide,
     private val settings: SettingsStore,
 ) : VideoPlaybackEvents, SkipActions {
-    private val video = VideoPlayback(context, scope, gateway, this)
+    private val video = VideoPlayback(players, scope, gateway, this)
     private val systemControls = SystemMediaControls(context, video.player, this)
     private val mutableNow = MutableStateFlow<NowAiring?>(null)
     private val mutableProblem = MutableStateFlow<PlaybackProblem?>(null)

@@ -11,11 +11,15 @@ data class TvSchedule(
     val lastChannelId: String? = null,
 ) {
     fun adopt(planned: TvSchedule, base: TvSchedule, channelId: String): TvSchedule = copy(
-        cursors = cursors + planned.cursors.filter { (path, cursor) -> base.cursors[path] != cursor },
+        cursors = cursors + planned.cursors.filter { (path, cursor) -> isNewer(cursor, base.cursors[path], cursors[path]) },
         airings = airings - channelId + planned.airings.filterKeys { it == channelId },
         history = history + planned.history.filterKeys { it == channelId },
         lastChannelId = channelId,
     )
+
+    private fun isNewer(planned: EpisodeCursor, base: EpisodeCursor?, stored: EpisodeCursor?): Boolean {
+        return planned != base && (stored == base || stored == null || planned.airingNumber > stored.airingNumber)
+    }
 
     fun repair(): TvSchedule = copy(
         cursors = cursors.mapValues { (_, cursor) -> cursor.copy(index = cursor.index.coerceAtLeast(0)) },

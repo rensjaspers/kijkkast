@@ -57,7 +57,7 @@ Left and Right seek 10 s, faster when held. OK pauses and shows the controls. Do
 Controls: previous, play/pause, next, shuffle, repeat (uit, alles, deze), automatisch doorspelen, queue. Shuffle and repeat belong to the current queue; automatisch doorspelen is a remembered setting. Repeat wins over automatisch doorspelen being off.
 In the last 15 s (a quarter of the length for short videos) a "Hierna" card announces the next video. Back hides the card. OK keeps meaning pause.
 Leaving the player returns to where it was opened, with the last played video focused. From Start that works when the video is in the same row; Mappen opens the folder of the video.
-A video that will not play directly is converted by the server. When that fails too, the app says so, and whether the next video starts or it goes back; OK tries again and cancels that. When the server cannot be reached, the app stays on the video and OK tries again. The screen stays on while something plays; during a pause or an error the television may start its own screensaver.
+A video that will not play directly is converted by the server. When that fails too, the app says so, and whether the next video starts or it goes back; OK tries again and cancels that. When the server cannot be reached, the app stays on the video and OK tries again. While something plays no still is made from another video, so the picture keeps running smoothly; the queue then shows an icon for a video without an image that was not seen in the lists yet. The screen stays on while something plays; during a pause or an error the television may start its own screensaver.
 
 ## Tv
 

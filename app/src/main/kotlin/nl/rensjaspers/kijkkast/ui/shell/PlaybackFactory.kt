@@ -27,6 +27,7 @@ class PlaybackFactory(private val container: AppContainer, private val parentSco
 
     private fun createQueuePlayback(scope: CoroutineScope, queue: PlaybackQueue): QueuePlayback = QueuePlayback(
         container.context,
+        container.players,
         scope,
         container.playbackGateway,
         container.reporter,
@@ -38,6 +39,7 @@ class PlaybackFactory(private val container: AppContainer, private val parentSco
 
     private fun createChannelPlayback(scope: CoroutineScope, guide: ChannelGuide): ChannelPlayback = ChannelPlayback(
         container.context,
+        container.players,
         scope,
         container.playbackGateway,
         container.schedules,

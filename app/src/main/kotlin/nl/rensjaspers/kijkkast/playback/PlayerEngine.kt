@@ -1,9 +1,5 @@
 package nl.rensjaspers.kijkkast.playback
 
-import android.content.Context
-import android.os.Handler
-import androidx.annotation.OptIn
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -11,10 +7,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.LoadControl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,13 +40,8 @@ interface PlayerEvents {
     fun handleFailure(problem: PlaybackProblem)
 }
 
-@OptIn(UnstableApi::class)
-class PlayerEngine(context: Context, scope: CoroutineScope, private val events: PlayerEvents) : Player.Listener {
-    val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setAudioAttributes(AUDIO_ATTRIBUTES, true)
-        .setHandleAudioBecomingNoisy(true)
-        .setLoadControl(createLoadControl())
-        .build()
+class PlayerEngine(private val players: PlayerPool, scope: CoroutineScope, private val events: PlayerEvents) : Player.Listener {
+    val player: ExoPlayer = players.create()
     private val problems = ProblemClassifier()
     private val mutableState = MutableStateFlow(PlayerState())
     private val mutablePosition = MutableStateFlow(0L)
@@ -96,8 +84,7 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
     fun release() {
         positionUpdates.cancel()
         player.removeListener(this)
-        player.stop()
-        Handler(player.applicationLooper).postDelayed(player::release, RELEASE_DELAY_MS)
+        players.releaseAfterScreen(player)
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -172,20 +159,9 @@ class PlayerEngine(context: Context, scope: CoroutineScope, private val events: 
         return builder.build()
     }
 
-    private fun createLoadControl(): LoadControl = DefaultLoadControl.Builder()
-        .setTargetBufferBytes(BUFFER_BYTES)
-        .setPrioritizeTimeOverSizeThresholds(false)
-        .build()
-
     private companion object {
-        const val BUFFER_BYTES = 40 * 1024 * 1024
-        const val RELEASE_DELAY_MS = 100L
         const val POSITION_INTERVAL_MS = 250L
         const val END_MARGIN_MS = 500L
         val LOADING_STATES = setOf(Player.STATE_IDLE, Player.STATE_BUFFERING)
-        val AUDIO_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
     }
 }
