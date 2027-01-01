@@ -79,7 +79,7 @@ class PlaybackGateway(
         if (source.supportsDirectPlay && allowDirectPlay) {
             return PlayableStream(itemId, buildDirectUrl(itemId, source.id), isTranscoded = false, isHls = false, source.id, playSessionId)
         }
-        val transcodingUrl = source.transcodingUrl ?: throw InvalidContentException("No playable stream for $itemId")
+        val transcodingUrl = source.transcodingUrl?.takeUnless(UNSUPPORTED_MANIFEST::containsMatchIn) ?: throw InvalidContentException("No playable stream for $itemId")
         val url = connection.api.baseUrl.orEmpty() + transcodingUrl
         return PlayableStream(itemId, url, isTranscoded = true, transcodingUrl.contains(".m3u8"), source.id, playSessionId)
     }
@@ -122,6 +122,7 @@ class PlaybackGateway(
     }
 
     private companion object {
+        val UNSUPPORTED_MANIFEST = Regex("\\.(mpd|isml?)\\b", RegexOption.IGNORE_CASE)
         const val OPENING_LIMIT_MS = 10_000L
         const val TICKS_PER_MS = 10_000L
     }

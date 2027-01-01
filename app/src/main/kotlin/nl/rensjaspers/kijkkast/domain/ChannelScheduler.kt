@@ -10,15 +10,15 @@ data class TvSchedule(
     val history: Map<String, List<String>> = emptyMap(),
     val lastChannelId: String? = null,
 ) {
-    fun adopt(planned: TvSchedule, base: TvSchedule, channelId: String): TvSchedule = copy(
-        cursors = cursors + planned.cursors.filter { (path, cursor) -> isNewer(cursor, base.cursors[path], cursors[path]) },
-        airings = airings - channelId + planned.airings.filterKeys { it == channelId },
-        history = history + planned.history.filterKeys { it == channelId },
-        lastChannelId = channelId,
+    fun rebase(base: TvSchedule, onto: TvSchedule): TvSchedule = copy(
+        cursors = onto.cursors + cursors.filter { (path, cursor) -> isNewer(cursor, base.cursors[path], onto.cursors[path]) },
+        airings = onto.airings + airings.filter { (channelId, airing) -> airing != base.airings[channelId] },
+        history = onto.history + history.filter { (channelId, paths) -> paths != base.history[channelId] },
+        lastChannelId = lastChannelId.takeIf { it != base.lastChannelId } ?: onto.lastChannelId,
     )
 
-    private fun isNewer(planned: EpisodeCursor, base: EpisodeCursor?, stored: EpisodeCursor?): Boolean {
-        return planned != base && (stored == base || stored == null || planned.airingNumber > stored.airingNumber)
+    private fun isNewer(changed: EpisodeCursor, base: EpisodeCursor?, stored: EpisodeCursor?): Boolean {
+        return changed != base && (stored == base || stored == null || changed.airingNumber > stored.airingNumber)
     }
 
     fun repair(): TvSchedule = copy(

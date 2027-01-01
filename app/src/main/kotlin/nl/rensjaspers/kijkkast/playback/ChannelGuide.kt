@@ -39,7 +39,9 @@ class ChannelGuide(
         return plan(channel, unseen?.base ?: current, planned)
     }
 
-    fun commit(plan: AiringPlan) = repository.changeSchedule { it.adopt(plan.schedule, plan.base, plan.now.channel.channel.id) }
+    fun commit(plan: AiringPlan) = repository.changeSchedule {
+        plan.schedule.rebase(plan.base, it).copy(lastChannelId = plan.now.channel.channel.id)
+    }
 
     fun finish(channel: OnAirChannel) = repository.changeSchedule { scheduler.finish(it, channel.channel.id) }
 

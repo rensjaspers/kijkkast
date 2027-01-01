@@ -7,15 +7,15 @@ import java.io.OutputStream
 class FrameFiles(private val directory: File, private val maxBytes: Long = MAX_BYTES) {
     private var usedBytes: Long? = null
 
-    fun find(videoId: String): File? {
-        val file = locate(videoId).takeIf { it.length() > 0 } ?: return null
+    fun find(name: String): File? {
+        val file = locate(name).takeIf { it.length() > 0 } ?: return null
         file.setLastModified(System.currentTimeMillis())
         return file
     }
 
-    fun store(videoId: String, write: (OutputStream) -> Boolean): File {
+    fun store(name: String, write: (OutputStream) -> Boolean): File {
         directory.mkdirs()
-        val file = locate(videoId)
+        val file = locate(name)
         val usedBefore = usedBytes ?: measureFiles()
         writeThroughPartial(file, write)
         val used = usedBefore + file.length()
@@ -31,7 +31,7 @@ class FrameFiles(private val directory: File, private val maxBytes: Long = MAX_B
         usedBytes = null
     }
 
-    private fun locate(videoId: String) = File(directory, "$videoId.jpg")
+    private fun locate(name: String) = File(directory, "$name.jpg")
 
     private fun writeThroughPartial(file: File, write: (OutputStream) -> Boolean) {
         val partial = File(directory, PARTIAL_NAME)

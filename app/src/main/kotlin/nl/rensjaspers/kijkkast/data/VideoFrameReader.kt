@@ -11,78 +11,60 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 data class VideoFrame(val videoId: String, val durationMs: Long, val isCachedOnly: Boolean = false)
 
 class VideoFrameReader(private val files: FrameFiles, private val connection: JellyfinConnection) {
     private val decoding = Mutex()
-
-    @Volatile
-    private var startedClearings = 0
-
-    @Volatile
-    private var finishedClearings = 0
     private val failures = mutableMapOf<String, Long>()
 
     suspend fun read(frame: VideoFrame): File = withContext(Dispatchers.IO) {
-        findStored(frame) ?: readFromVideo(frame)
+        val session = connection.session.value ?: throw IOException("No active session")
+        val name = buildName(session, frame)
+        files.find(name) ?: readFromVideo(session, frame, name)
     }
 
-    private suspend fun readFromVideo(frame: VideoFrame): File {
+    private suspend fun readFromVideo(session: Session, frame: VideoFrame, name: String): File {
         if (frame.isCachedOnly) {
             throw IOException("No frame stored yet")
         }
-        val session = startedClearings
         return decoding.withLock {
             currentCoroutineContext().ensureActive()
-            refuseEndedSession(session)
-            files.find(frame.videoId) ?: store(frame.videoId, extract(frame))
+            files.find(name) ?: store(name, extract(session, frame, name))
         }
     }
 
-    private fun refuseEndedSession(session: Int) {
-        if (session != startedClearings) {
-            throw IOException("The session of this frame has ended")
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        decoding.withLock {
+            failures.clear()
+            files.clear()
         }
     }
 
-    suspend fun clear() {
-        startedClearings++
-        withContext(Dispatchers.IO) { decoding.withLock { removeAll() } }
+    private fun buildName(session: Session, frame: VideoFrame): String {
+        return UUID.nameUUIDFromBytes("${session.serverUrl}|${session.userId}|${frame.videoId}".toByteArray()).toString()
     }
 
-    private fun removeAll() {
-        failures.clear()
-        files.clear()
-        finishedClearings = startedClearings
-    }
-
-    private fun findStored(frame: VideoFrame): File? {
-        if (startedClearings != finishedClearings) {
-            return null
-        }
-        return files.find(frame.videoId)
-    }
-
-    private fun extract(frame: VideoFrame): Bitmap {
-        if (hasFailedRecently(frame)) {
+    private fun extract(session: Session, frame: VideoFrame, name: String): Bitmap {
+        if (hasFailedRecently(name)) {
             throw IOException("No frame available")
         }
-        return tryExtract(frame) ?: run {
-            failures[frame.videoId] = SystemClock.elapsedRealtime()
+        return tryExtract(session, frame) ?: run {
+            failures[name] = SystemClock.elapsedRealtime()
             throw IOException("No frame available")
         }
     }
 
-    private fun hasFailedRecently(frame: VideoFrame): Boolean {
-        val failedAt = failures[frame.videoId] ?: return false
+    private fun hasFailedRecently(name: String): Boolean {
+        val failedAt = failures[name] ?: return false
         return SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_MS
     }
 
-    private fun tryExtract(frame: VideoFrame): Bitmap? {
+    private fun tryExtract(session: Session, frame: VideoFrame): Bitmap? {
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(buildUrl(frame), mapOf("Authorization" to "MediaBrowser Token=\"${connection.api.accessToken}\""))
+            retriever.setDataSource(buildUrl(session, frame), mapOf("Authorization" to "MediaBrowser Token=\"${session.accessToken}\""))
             return retriever.getScaledFrameAtTime(findTimeUs(frame), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, WIDTH_PX, HEIGHT_PX)
         } catch (_: RuntimeException) {
             return null
@@ -91,15 +73,15 @@ class VideoFrameReader(private val files: FrameFiles, private val connection: Je
         }
     }
 
-    private fun store(videoId: String, bitmap: Bitmap): File {
+    private fun store(name: String, bitmap: Bitmap): File {
         try {
-            return files.store(videoId) { bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
+            return files.store(name) { bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
         } finally {
             bitmap.recycle()
         }
     }
 
-    private fun buildUrl(frame: VideoFrame): String = "${connection.api.baseUrl}/Videos/${frame.videoId}/stream?static=true"
+    private fun buildUrl(session: Session, frame: VideoFrame): String = "${session.serverUrl}/Videos/${frame.videoId}/stream?static=true"
 
     private fun findTimeUs(frame: VideoFrame): Long = frame.durationMs / FRAME_POSITION * US_PER_MS
 

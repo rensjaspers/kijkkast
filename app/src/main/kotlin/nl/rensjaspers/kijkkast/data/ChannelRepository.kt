@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
 import nl.rensjaspers.kijkkast.domain.Lineup
 import nl.rensjaspers.kijkkast.domain.TvSchedule
 
@@ -13,12 +12,13 @@ data class ChannelData(val lineup: Lineup, val schedule: TvSchedule)
 
 interface PreferencesStorage {
     suspend fun load(): Map<String, String?>
-    suspend fun save(values: Map<String, String>)
+    suspend fun update(change: (stored: Map<String, String?>) -> Map<String, String>)
 }
 
-class ChannelRepository(private val storage: PreferencesStorage, private val readDefaultLineup: () -> String) {
-    private val lineup = StoredPreference("lineup", Lineup.serializer(), ::createDefaultLineup, Lineup::repair)
-    private val schedule = StoredPreference("schedule", TvSchedule.serializer(), ::TvSchedule, TvSchedule::repair)
+class ChannelRepository(private val storage: PreferencesStorage, readDefaultLineup: () -> String) {
+    private val lineupRules = LineupRules(readDefaultLineup)
+    private val lineup = StoredPreference("lineup", Lineup.serializer(), lineupRules)
+    private val schedule = StoredPreference("schedule", TvSchedule.serializer(), ScheduleRules())
     private val requests = Mutex()
     private val mutableData = MutableStateFlow<ChannelData?>(null)
     val data: StateFlow<ChannelData?> = mutableData.asStateFlow()
@@ -42,7 +42,7 @@ class ChannelRepository(private val storage: PreferencesStorage, private val rea
         publish()
     }
 
-    fun restoreDefaultLineup() = changeLineup { createDefaultLineup() }
+    fun restoreDefaultLineup() = changeLineup { lineupRules.createDefault() }
 
     suspend fun saveLineup() = save(lineup)
 
@@ -54,11 +54,15 @@ class ChannelRepository(private val storage: PreferencesStorage, private val rea
         publish()
     }
 
-    private suspend fun save(preference: StoredPreference<*>) = requests.withLock {
+    private suspend fun <T : Any> save(preference: StoredPreference<T>) = requests.withLock {
         if (preference.hasUnsavedChanges) {
-            val revision = preference.revision
-            storage.save(preference.encode())
-            preference.confirmSaved(revision)
+            var update: PreferenceUpdate<T>? = null
+            storage.update { stored ->
+                update = preference.prepareUpdate(stored)
+                update?.values.orEmpty()
+            }
+            update?.let(preference::confirm)
+            publish()
         }
     }
 
@@ -69,6 +73,4 @@ class ChannelRepository(private val storage: PreferencesStorage, private val rea
     private fun combineParts(): ChannelData? {
         return ChannelData(lineup.value ?: return null, schedule.value ?: return null)
     }
-
-    private fun createDefaultLineup(): Lineup = Json.decodeFromString(readDefaultLineup())
 }

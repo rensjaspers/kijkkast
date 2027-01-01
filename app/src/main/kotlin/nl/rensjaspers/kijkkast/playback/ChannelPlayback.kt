@@ -51,7 +51,6 @@ class ChannelPlayback(
     fun airNext() {
         val channel = now.value?.channel ?: return
         if (isOnAir) {
-            savePosition()
             guide.finish(channel)
             isOnAir = false
             schedules.save()

@@ -1,6 +1,7 @@
 package nl.rensjaspers.kijkkast.data
 
 import kotlinx.coroutines.test.runTest
+import nl.rensjaspers.kijkkast.domain.EpisodeCursor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,6 +76,24 @@ class ChannelRepositoryTest {
         assertFalse("lineup" in storage.values)
     }
 
+    @Test
+    fun `two televisions keep each other's progress`() = runTest {
+        storage.values["schedule"] = """{"cursors":{"X":{"videoId":"x2","index":1,"airingNumber":2}}}"""
+        val other = ChannelRepository(storage) { createLineup("default") }
+        repository.refresh()
+        other.refresh()
+        other.changeSchedule { it.copy(cursors = mapOf("X" to EpisodeCursor("x5", 4, 5)), history = mapOf("b" to listOf("X"))) }
+        other.saveSchedule()
+        repository.changeSchedule { it.copy(cursors = it.cursors + ("Y" to EpisodeCursor("y1", 0, 1)), history = mapOf("a" to listOf("Y"))) }
+        repository.saveSchedule()
+        other.refresh()
+        listOf(repository, other).forEach { television ->
+            val schedule = television.data.value?.schedule
+            assertEquals(mapOf("X" to "x5", "Y" to "y1"), schedule?.cursors?.mapValues { it.value.videoId })
+            assertEquals(setOf("a", "b"), schedule?.history?.keys)
+        }
+    }
+
     private fun rename(group: String) = repository.changeLineup { it.copy(groups = listOf(group)) }
 
     private fun findGroup(): String? = repository.data.value?.lineup?.groups?.single()
@@ -91,8 +110,8 @@ class ChannelRepositoryTest {
             return loaded
         }
 
-        override suspend fun save(values: Map<String, String>) {
-            this.values += values
+        override suspend fun update(change: (Map<String, String?>) -> Map<String, String>) {
+            values += change(values.toMap())
         }
     }
 }
