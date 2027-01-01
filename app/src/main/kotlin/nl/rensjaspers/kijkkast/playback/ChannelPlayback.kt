@@ -38,6 +38,7 @@ class ChannelPlayback(
     val problem: StateFlow<PlaybackProblem?> = mutableProblem.asStateFlow()
 
     fun tuneTo(channel: OnAirChannel) {
+        video.unpause()
         failuresInRow = 0
         leaveChannel()
         playNewest(TUNING_DELAY_MS) { guide.planTuneIn(channel) }
@@ -45,6 +46,7 @@ class ChannelPlayback(
 
     fun airNext() {
         val finished = now.value ?: return
+        video.unpause()
         if (isOnAir) {
             guide.finish(finished)
             isOnAir = false
@@ -67,6 +69,8 @@ class ChannelPlayback(
         leaveChannel()
         mutableNow.value = null
     }
+
+    fun pause() = video.pause()
 
     fun togglePause() = video.togglePause()
 

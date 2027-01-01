@@ -90,7 +90,7 @@ private fun StoredImages(viewModel: ShellViewModel, content: @Composable () -> U
 private fun TabbedContent(viewModel: ShellViewModel, state: ShellState) {
     val isActive = state.focusedTab == null && state.pinPrompt == null
     Column(Modifier.fillMaxSize()) {
-        TabBar(state, hasItemsBelow = !viewModel.isWithoutItems(state.tab))
+        TabBar(state, hasItemsBelow = !viewModel.tabs.isWithoutItems(state.tab))
         when (state.tab) {
             Tab.START, Tab.TV -> StartContent(viewModel, state, isActive)
             Tab.FOLDERS -> BrowseScreen(viewModel.browse, isActive)

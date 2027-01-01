@@ -29,6 +29,7 @@ Kijkkast is an Android TV client for a Jellyfin server at home, used by parents 
 - OK does the obvious thing, holding OK (0.6 s) opens a menu and never also triggers OK. The menu key does the same.
 - Back goes up one level: player, folder, Start, top of Start. Leaving the app takes a second Back after a hint.
 - Key hints describe the part of the screen that has focus. While the tabs have focus the hint is next to them, on every screen. Without items, or while loading, the tabs or buttons get the focus.
+- Leaving with Home or standby while something plays, and coming back within four hours, shows the same video or channel again at the same point, paused: OK continues, Back goes to the list. This also works when the television closed the app meanwhile. Later the app opens as usual, with the video first in Verder kijken.
 - Going up from the first row reaches the buttons, then the tabs. A held key stops at that border.
 
 ## Start
