@@ -174,6 +174,13 @@ class ChannelSchedulerTest {
     }
 
     @Test
+    fun `saving a position keeps the channel another television chose`() {
+        val base = scheduler.tuneIn(TvSchedule(), "kids", programmes)
+        val elsewhere = scheduler.tuneIn(base, "two", programmes)
+        assertEquals("two", savePosition(base, "kids").rebase(base, elsewhere).lastChannelId)
+    }
+
+    @Test
     fun `a television that went on further keeps its own episode`() {
         val onlyX = programmes.filter { it.name == "X" }
         val base = scheduler.tuneIn(TvSchedule(), "one", onlyX)

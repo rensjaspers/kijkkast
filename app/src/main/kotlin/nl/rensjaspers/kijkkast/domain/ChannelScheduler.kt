@@ -14,7 +14,7 @@ data class TvSchedule(
         cursors = onto.cursors + cursors.filter { (path, cursor) -> isNewer(cursor, base.cursors[path], onto.cursors[path]) },
         airings = onto.airings,
         history = onto.history + history.filter { (channelId, paths) -> paths != base.history[channelId] },
-        lastChannelId = lastChannelId ?: onto.lastChannelId,
+        lastChannelId = lastChannelId.takeIf { it != base.lastChannelId } ?: onto.lastChannelId,
     ).keepOwnAirings(this, base)
 
     fun isLatestEpisode(airing: Airing): Boolean {
