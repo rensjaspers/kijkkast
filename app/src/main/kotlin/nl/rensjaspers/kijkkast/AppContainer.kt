@@ -9,6 +9,7 @@ import nl.rensjaspers.kijkkast.data.ChannelRepository
 import nl.rensjaspers.kijkkast.data.FrameFiles
 import nl.rensjaspers.kijkkast.data.ImageCaches
 import nl.rensjaspers.kijkkast.data.JellyfinConnection
+import nl.rensjaspers.kijkkast.data.LeftPlaybackStore
 import nl.rensjaspers.kijkkast.data.LibraryGateway
 import nl.rensjaspers.kijkkast.data.LibraryRepository
 import nl.rensjaspers.kijkkast.data.LineupService
@@ -34,6 +35,7 @@ class AppContainer(val context: Context) {
     val random: Random = Random.Default
     private val preferences = context.getSharedPreferences("kijkkast", Context.MODE_PRIVATE)
     val sessionStore = SessionStore(preferences)
+    val leftPlayback = LeftPlaybackStore(context.getSharedPreferences("left_playback", Context.MODE_PRIVATE))
     val settings = SettingsStore(preferences)
     val connection = JellyfinConnection(createClient(), sessionStore, applicationScope)
     val sessionWork = SessionWork(applicationScope)

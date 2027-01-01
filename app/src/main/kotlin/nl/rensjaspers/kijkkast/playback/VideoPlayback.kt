@@ -50,6 +50,8 @@ class VideoPlayback(
         current?.let { play(it, positionMs) }
     }
 
+    fun pause() = engine.pause()
+
     fun togglePause() = engine.togglePause()
 
     fun seekTo(positionMs: Long) = engine.seekTo(positionMs)

@@ -55,6 +55,11 @@ class TvPresenter(
         playback.tuneTo(channel)
     }
 
+    fun startPaused(channelId: String?) {
+        start(channelId)
+        playback.pause()
+    }
+
     fun close() {
         playback.release()
         scope.cancel()

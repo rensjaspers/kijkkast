@@ -32,6 +32,7 @@ class QueuePlayback(
     private val mutableProblem = MutableStateFlow<PlaybackProblem?>(null)
     private var skipping: Job? = null
     private var failuresInRow = 0
+    val positionMs: Long get() = video.positionMs
     val player get() = video.player
     val state: StateFlow<PlayerState> = video.state
     val position: StateFlow<Long> = video.position
@@ -45,6 +46,11 @@ class QueuePlayback(
         } else {
             video.play(item, 0)
         }
+    }
+
+    fun startPaused(positionMs: Long) {
+        video.pause()
+        video.open(queue.value.current, positionMs)
     }
 
     fun continuesAfterFailure(): Boolean = findNextAfterFailure() != null

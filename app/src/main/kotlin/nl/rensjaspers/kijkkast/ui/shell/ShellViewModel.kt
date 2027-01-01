@@ -53,6 +53,8 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     private val pinGate = PinGate(container.settings, mutableState)
     private val exitGuard = ExitGuard(viewModelScope, mutableState) { mutableEvents.tryEmit(ShellEvent.CLOSE_APP) }
     private val actions = ItemActions(container.library, container.queues, this)
+    private val resumer = PlaybackResumer(container.leftPlayback, container.library, ::openPlayer, ::openTv)
+    val tabs = TabContents(container.overviews, container.library)
     private var tabBeforeFolders = Tab.START
     val state: StateFlow<ShellState> = mutableState.asStateFlow()
     val events: SharedFlow<ShellEvent> = mutableEvents.asSharedFlow()
@@ -60,6 +62,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     val browse = BrowsePresenter(viewModelScope, container.library, container.settings, actions, this)
     val search = SearchPresenter(viewModelScope, container.library, actions, this, isVoiceAvailable) { mutableEvents.tryEmit(ShellEvent.START_VOICE_INPUT) }
     val settings = SettingsPresenter(viewModelScope, container.settings, this, this)
+    private val lastPlayed = LastPlayedSelector(start, browse, search)
     val images = container.libraryGateway
 
     init {
@@ -88,12 +91,14 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
 
     fun handleForeground() {
         isInForeground.value = true
+        resumePlayback()
         loader.refreshIfOld()
     }
 
     fun handleBackground() {
         isInForeground.value = false
         if (state.value.player != null || state.value.tv != null) {
+            resumer.remember(state.value)
             closePlayback()
         }
         leaveWaitingTv()
@@ -105,9 +110,13 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     }
 
     override fun play(queue: PlaybackQueue, isResuming: Boolean) {
+        openPlayer(queue).playback.start(isResuming)
+    }
+
+    private fun openPlayer(queue: PlaybackQueue): PlayerPresenter {
         val player = playback.createPlayer(queue)
         mutableState.update { it.copy(player = player) }
-        player.playback.start(isResuming)
+        return player
     }
 
     override fun openFolder(folder: MediaItem) {
@@ -117,14 +126,19 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     }
 
     override fun watchChannel(channelId: String?) {
-        val tv = playback.createTv()
+        val tv = openTv()
         if (tv == null) {
             showTab(Tab.TV)
             return
         }
+        tv.start(channelId)
+    }
+
+    private fun openTv(): TvPresenter? {
+        val tv = playback.createTv() ?: return null
         leaveTabWithoutContent()
         mutableState.update { it.copy(tv = tv, focusedTab = null) }
-        tv.start(channelId)
+        return tv
     }
 
     override fun moveToTabs() = mutableState.update { it.copy(focusedTab = it.tab) }
@@ -135,9 +149,9 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
 
     override fun closePlayback() {
         val closing = state.value
-        mutableState.update { it.copy(player = null, tv = null, focusedTab = it.focusedTab ?: findEntryFocus(it.tab)) }
+        mutableState.update { it.copy(player = null, tv = null, focusedTab = it.focusedTab ?: tabs.findEntryFocus(it.tab)) }
         closing.player?.let {
-            showLastPlayed(closing.tab, it.playback.queue.value.current)
+            lastPlayed.select(closing.tab, it.playback.queue.value.current)
             it.close()
         }
         closing.tv?.close()
@@ -167,6 +181,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
             loader.refresh()
             return
         }
+        resumer.forget()
         viewModelScope.launch { container.imageCaches.clear() }
         val serverUrl = container.sessionStore.loadServerUrl() ?: BuildConfig.DEFAULT_SERVER_URL
         mutableState.value = ShellState(login = LoginPresenter(viewModelScope, container.connection, isInForeground, serverUrl))
@@ -185,7 +200,14 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
         when {
             tab == Tab.TV && state.value.focusedTab == tab -> watchChannel(null)
             tab == Tab.TV -> mutableState.update { it.copy(tab = Tab.START) }
-            tab == state.value.focusedTab || isWithoutItems(tab) -> showTab(tab)
+            tab == state.value.focusedTab || tabs.isWithoutItems(tab) -> showTab(tab)
+        }
+        resumePlayback()
+    }
+
+    private fun resumePlayback() {
+        if (isInForeground.value && container.overviews.overview.value != null) {
+            resumer.resume(state.value)
         }
     }
 
@@ -198,14 +220,6 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
     private fun leaveTabWithoutContent() {
         if (state.value.tab == Tab.TV || state.value.tab == Tab.SETTINGS) {
             openStart()
-        }
-    }
-
-    private fun showLastPlayed(tab: Tab, video: MediaItem) {
-        when (tab) {
-            Tab.FOLDERS -> browse.showVideo(video)
-            Tab.SEARCH -> search.selectItem(video)
-            else -> start.selectItem(video)
         }
     }
 
@@ -251,18 +265,7 @@ class ShellViewModel(private val container: AppContainer, isVoiceAvailable: Bool
         showTab(Tab.FOLDERS)
     }
 
-    private fun showTab(tab: Tab) = mutableState.update { it.copy(tab = tab, focusedTab = findEntryFocus(tab)) }
-
-    private fun findEntryFocus(tab: Tab): Tab? = tab.takeIf(::isWithoutItems)
-
-    fun isWithoutItems(tab: Tab): Boolean {
-        val shown = container.overviews.overview.value?.library
-        return when (tab) {
-            Tab.START, Tab.TV -> shown == null || shown.topLevel.isEmpty()
-            Tab.FOLDERS -> container.library.library.value == null
-            else -> false
-        }
-    }
+    private fun showTab(tab: Tab) = mutableState.update { it.copy(tab = tab, focusedTab = tabs.findEntryFocus(tab)) }
 
     private fun leaveTabs() {
         if (state.value.tab == Tab.START) {

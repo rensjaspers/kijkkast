@@ -65,6 +65,11 @@ class PlayerPresenter(
         scheduleHiding()
     }
 
+    fun startPaused(positionMs: Long) {
+        playback.startPaused(positionMs)
+        showControls()
+    }
+
     fun close() {
         playback.release()
         scope.cancel()

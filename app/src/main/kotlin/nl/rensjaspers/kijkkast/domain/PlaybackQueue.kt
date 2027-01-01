@@ -54,6 +54,15 @@ data class PlaybackQueue(
         return null
     }
 
+    fun createSnapshot(): QueueSnapshot = QueueSnapshot(
+        original.map { it.id },
+        order.map { it.id },
+        current.id,
+        isShuffled,
+        repeat,
+        shuffleSeed,
+    )
+
     private fun restart(): PlaybackQueue {
         if (!isShuffled || order.size < 2) {
             return copy(position = 0)
@@ -71,6 +80,16 @@ data class PlaybackQueue(
     }
 
     companion object {
+        fun restore(snapshot: QueueSnapshot, library: Library): PlaybackQueue? {
+            val order = snapshot.orderIds.mapNotNull(library::find)
+            val position = order.indexOfFirst { it.id == snapshot.currentId }
+            if (position < 0) {
+                return null
+            }
+            val original = snapshot.originalIds.mapNotNull(library::find)
+            return PlaybackQueue(original, order, position, snapshot.isShuffled, snapshot.repeat, snapshot.shuffleSeed)
+        }
+
         fun create(items: List<MediaItem>, startId: String): PlaybackQueue? {
             val start = items.indexOfFirst { it.id == startId }
             if (start < 0) {

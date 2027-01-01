@@ -68,6 +68,8 @@ class ChannelPlayback(
         mutableNow.value = null
     }
 
+    fun pause() = video.pause()
+
     fun togglePause() = video.togglePause()
 
     override fun skipToNext() {
