@@ -49,13 +49,13 @@ class ChannelPlayback(
     }
 
     fun airNext() {
-        val channel = now.value?.channel ?: return
+        val finished = now.value ?: return
         if (isOnAir) {
-            guide.finish(channel)
+            guide.finish(finished)
             isOnAir = false
             schedules.save()
         }
-        replaceAiring(channel)
+        replaceAiring(finished.channel)
     }
 
     fun retry() {
@@ -150,9 +150,9 @@ class ChannelPlayback(
     }
 
     private fun savePosition() {
-        val channel = now.value?.channel ?: return
+        val current = now.value ?: return
         if (isOnAir) {
-            guide.savePosition(channel, video.positionMs)
+            guide.savePosition(current, video.positionMs)
             schedules.save()
         }
     }

@@ -43,10 +43,14 @@ class ChannelGuide(
         plan.schedule.rebase(plan.base, it).copy(lastChannelId = plan.now.channel.channel.id)
     }
 
-    fun finish(channel: OnAirChannel) = repository.changeSchedule { scheduler.finish(it, channel.channel.id) }
+    fun finish(now: NowAiring) {
+        val episode = now.episode ?: return
+        repository.changeSchedule { scheduler.finish(it, now.channel.channel.id, episode.id) }
+    }
 
-    fun savePosition(channel: OnAirChannel, positionMs: Long) {
-        repository.changeSchedule { scheduler.savePosition(it, channel.channel.id, positionMs) }
+    fun savePosition(now: NowAiring, positionMs: Long) {
+        val episode = now.episode ?: return
+        repository.changeSchedule { scheduler.savePosition(it, now.channel.channel.id, episode.id, positionMs) }
     }
 
     private fun loadSchedule(): TvSchedule = repository.data.value?.schedule ?: TvSchedule()

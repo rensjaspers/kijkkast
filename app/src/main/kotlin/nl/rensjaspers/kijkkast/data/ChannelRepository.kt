@@ -55,19 +55,20 @@ class ChannelRepository(private val storage: PreferencesStorage, readDefaultLine
     }
 
     private suspend fun <T : Any> save(preference: StoredPreference<T>) = requests.withLock {
-        if (preference.hasUnsavedChanges) {
-            writeUntilStored(preference)?.let(preference::confirm)
+        val snapshot = preference.captureChanges()
+        if (snapshot != null) {
+            preference.confirm(writeUntilStored(preference, snapshot))
             publish()
         }
     }
 
-    private suspend fun <T : Any> writeUntilStored(preference: StoredPreference<T>): PreferenceUpdate<T>? {
-        var update: PreferenceUpdate<T>? = null
+    private suspend fun <T : Any> writeUntilStored(preference: StoredPreference<T>, snapshot: PreferenceSnapshot<T>): PreferenceUpdate<T> {
+        lateinit var update: PreferenceUpdate<T>
         var writes = 0
         do {
             val hasWritten = storage.update { stored ->
-                update = preference.prepareUpdate(stored)
-                update?.values.orEmpty()
+                update = preference.prepareUpdate(snapshot, stored)
+                update.values
             }
             writes++
         } while (hasWritten && writes < MAX_WRITES)

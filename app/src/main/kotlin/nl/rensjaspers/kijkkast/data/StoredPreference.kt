@@ -9,7 +9,9 @@ interface PreferenceRules<T> {
     fun merge(local: T, base: T, remote: T): T
 }
 
-class PreferenceUpdate<T>(val revision: Int, val local: T, val merged: T, val values: Map<String, String>)
+class PreferenceSnapshot<T>(val revision: Int, val local: T, val base: T)
+
+class PreferenceUpdate<T>(val snapshot: PreferenceSnapshot<T>, val merged: T, val values: Map<String, String>)
 
 class StoredPreference<T : Any>(private val key: String, private val serializer: KSerializer<T>, private val rules: PreferenceRules<T>) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -34,19 +36,23 @@ class StoredPreference<T : Any>(private val key: String, private val serializer:
         revision++
     }
 
-    fun prepareUpdate(stored: Map<String, String?>): PreferenceUpdate<T>? {
-        val local = value ?: return null
-        val remote = stored[key]?.let(::decode)
-        val merged = rules.merge(local, base ?: local, remote ?: base ?: local)
+    fun captureChanges(): PreferenceSnapshot<T>? {
+        val local = value?.takeIf { hasUnsavedChanges } ?: return null
+        return PreferenceSnapshot(revision, local, base ?: local)
+    }
+
+    fun prepareUpdate(snapshot: PreferenceSnapshot<T>, stored: Map<String, String?>): PreferenceUpdate<T> {
+        val remote = stored[key]?.let(::decode)?.let(rules::repair)
+        val merged = rules.merge(snapshot.local, snapshot.base, remote ?: snapshot.base)
         val backup = unreadable?.let { mapOf("$key-unreadable" to it) }.orEmpty()
-        return PreferenceUpdate(revision, local, merged, backup + (key to json.encodeToString(serializer, merged)))
+        return PreferenceUpdate(snapshot, merged, backup + (key to json.encodeToString(serializer, merged)))
     }
 
     fun confirm(update: PreferenceUpdate<T>) {
         val current = value ?: return
-        value = rules.merge(current, update.local, update.merged)
+        value = rules.merge(current, update.snapshot.local, update.merged)
         base = update.merged
-        savedRevision = update.revision
+        savedRevision = update.snapshot.revision
         unreadable = null
     }
 
@@ -64,15 +70,16 @@ class StoredPreference<T : Any>(private val key: String, private val serializer:
             return rules.createDefault()
         }
         val decoded = decode(stored)
-        if (decoded == null || json.decodeFromString(serializer, stored) != decoded) {
+        val repaired = decoded?.let(rules::repair)
+        if (decoded == null || repaired != decoded) {
             unreadable = stored
         }
-        return decoded ?: rules.createDefault()
+        return repaired ?: rules.createDefault()
     }
 
     private fun decode(stored: String): T? {
         try {
-            return rules.repair(json.decodeFromString(serializer, stored))
+            return json.decodeFromString(serializer, stored)
         } catch (_: IllegalArgumentException) {
             return null
         }

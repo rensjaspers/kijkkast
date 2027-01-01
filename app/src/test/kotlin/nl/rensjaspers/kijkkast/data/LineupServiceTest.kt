@@ -44,6 +44,7 @@ class LineupServiceTest {
             if (isFailing) {
                 throw TimeoutException()
             }
+            change(emptyMap())
             return false
         }
     }

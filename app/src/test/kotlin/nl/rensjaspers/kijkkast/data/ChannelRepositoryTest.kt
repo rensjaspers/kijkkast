@@ -80,18 +80,20 @@ class ChannelRepositoryTest {
     fun `two televisions keep each other's progress`() = runTest {
         storage.values["schedule"] = """{"cursors":{"X":{"videoId":"x2","index":1,"airingNumber":2}}}"""
         val other = ChannelRepository(storage) { createLineup("default") }
-        repository.refresh()
-        other.refresh()
+        listOf(repository, other).forEach { it.refresh() }
         other.changeSchedule { it.copy(cursors = mapOf("X" to EpisodeCursor("x5", 4, 5)), history = mapOf("b" to listOf("X"))) }
         other.saveSchedule()
         repository.changeSchedule { it.copy(cursors = it.cursors + ("Y" to EpisodeCursor("y1", 0, 1)), history = mapOf("a" to listOf("Y"))) }
         repository.saveSchedule()
         other.refresh()
-        listOf(repository, other).forEach { television ->
-            val schedule = television.data.value?.schedule
-            assertEquals(mapOf("X" to "x5", "Y" to "y1"), schedule?.cursors?.mapValues { it.value.videoId })
-            assertEquals(setOf("a", "b"), schedule?.history?.keys)
-        }
+        assertHasBothProgress(repository)
+        assertHasBothProgress(other)
+    }
+
+    private fun assertHasBothProgress(television: ChannelRepository) {
+        val schedule = television.data.value?.schedule
+        assertEquals(mapOf("X" to "x5", "Y" to "y1"), schedule?.cursors?.mapValues { it.value.videoId })
+        assertEquals(setOf("a", "b"), schedule?.history?.keys)
     }
 
     @Test
@@ -106,6 +108,20 @@ class ChannelRepositoryTest {
         repository.clear()
         repository.refresh()
         assertEquals(setOf("X", "Y"), repository.data.value?.schedule?.cursors?.keys)
+    }
+
+    @Test
+    fun `an edit undone while it is being saved stays undone`() = runTest {
+        storage.values["lineup"] = createLineup("original")
+        repository.refresh()
+        rename("edited")
+        storage.runAfterWriting = {
+            storage.runAfterWriting = {}
+            rename("original")
+        }
+        repeat(2) { repository.saveLineup() }
+        assertEquals("original", findGroup())
+        assertEquals(createLineup("original"), storage.values["lineup"])
     }
 
     private fun rename(group: String) = repository.changeLineup { it.copy(groups = listOf(group)) }
